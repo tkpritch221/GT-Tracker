@@ -1,6 +1,6 @@
 # GT Tracker
 
-A career tracker for Gran Turismo 7, built around the Spirit of Racing and GT Integrale custom careers. It runs on your own Mac, in your web browser. Nothing is uploaded and nothing leaves your computer.
+A career tracker for Gran Turismo 7, built around the Spirit of Racing app and GT Integrale custom career. It runs on your own Mac, in your web browser. Nothing is uploaded and nothing leaves your computer.
 
 ## How to run it (Mac)
 
@@ -8,7 +8,9 @@ A career tracker for Gran Turismo 7, built around the Spirit of Racing and GT In
 2. Open the unzipped folder, then `launchers`, then `mac`, and double-click **GT Tracker**.
 3. The first time, macOS may say it can't verify the developer. Right-click **GT Tracker**, choose **Open**, then **Open** again. You only have to do this once.
 
-Your browser opens with the app. Keep the unzipped folder together, because the launcher finds the app files beside itself. Your progress is saved in your browser on your computer.
+For quick access, make an alias: right-click **GT Tracker**, choose **Make Alias**, and drag the alias to your Desktop, Dock, or wherever you like. The original has to stay inside the unzipped folder, but the alias can live anywhere.
+
+Your browser opens with the app. Keep the unzipped folder together, because the launcher finds the app files beside itself. Your progress is saved in your browser on your computer, and you can export/import save files from within the app.
 
 ## Notes
 
