@@ -12,6 +12,10 @@ For quick access, make an alias: right-click **GT Tracker**, choose **Make Alias
 
 Your browser opens with the app. Keep the unzipped folder together, because the launcher finds the app files beside itself. Your progress is saved in your browser on your computer, and you can export/import save files from within the app.
 
+## Automatic grid scanning
+
+The app's Watcher reads the Gran Turismo 7 starting grid, leaderboards, garages, and finishing positions off your screen, so you don't have to type them in. It works through the PS Remote Play app on your Mac: open Remote Play, point GT Tracker at its window, and it does the rest. **Remote Play needs a spare PlayStation account,** because it connects to your console as a second player watching you play. Everything is read on your own computer and nothing leaves it. This isn't available on Windows yet, so on Windows you'd enter results by hand.
+
 ## Notes
 
 - Mac only for now. A Windows launcher hasn't been written yet.
