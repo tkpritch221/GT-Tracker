@@ -18,3 +18,4 @@ Your browser opens with the app. Keep the unzipped folder together, because the 
 - The other folders (`tracker`, `portraits`, `vendor`) are the app's own files. There's nothing to do with them.
 - Photo credits for the driver portraits are on the app's Credits page.
 - Unofficial fan project, not affiliated with Polyphony Digital or Sony.
+- Free to use, share, and change under the MIT license (see `LICENSE`). Just keep the copyright notice.
