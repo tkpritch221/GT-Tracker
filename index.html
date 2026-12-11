@@ -618,7 +618,7 @@
     </details>
 
     <div class="cr-foot">
-      Screen reading runs on your own computer through its built-in text recognition (Apple Vision on Mac; Windows text recognition - coming soon); nothing leaves your machine.<br>
+      Screen reading runs on your own computer through its built-in text recognition (Apple Vision on Mac); nothing leaves your machine. The app also runs on Windows, without the Watcher until Windows text recognition is built, so grids and results are entered by hand there.<br>
       Gran Turismo is a trademark of Sony Interactive Entertainment. This project is not affiliated with nor endorsed by Sony, Polyphony Digital, or Apple.<br>
       <span>by pritchyTim</span>
     </div>
@@ -692,7 +692,7 @@
     <div class="card" style="margin-bottom:12px">
       <div class="card-title" style="margin-bottom:8px">The Watcher</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        The watcher captures the PS Remote Play window and reads the screen on your own computer, nothing leaves your machine. <strong style="color:var(--text)">Scanning</strong> is how a grid screen gets into the app: press <strong style="color:var(--text)">Scan</strong>, scroll the list in the game (keep a couple of rows overlapping), then press <strong style="color:var(--text)">Done, review</strong>. The scanner reads two things: the grid (names, nationalities, and cars from Change Grid Order, which fill the roster and each driver's garage) and the results (either of the two end-of-race screens). If a read looks off, correct it in the review table before persisting.
+        The watcher captures the PS Remote Play window and reads the screen on your own computer, nothing leaves your machine. <strong style="color:var(--text)">Scanning</strong> is how a grid screen gets into the app: press <strong style="color:var(--text)">Scan</strong>, scroll the list in the game (keep a couple of rows overlapping), then press <strong style="color:var(--text)">Done, review</strong>. The scanner reads two things: the grid (names, nationalities, and cars from Change Grid Order, which fill the roster and each driver's garage) and the results (either of the two end-of-race screens). If a read looks off, correct it in the review table before persisting. The Watcher works on Mac today; on Windows the app runs without it until Windows text recognition is built, so enter grids and results by hand.
       </div>
     </div>
     <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:24px">GT Tracker · see Credits</div>
@@ -792,7 +792,7 @@
 <script src="tracker/paddock.js"></script>
 <script src="tracker/world.js"></script>
 <script>
-const APP_VERSION = 'v0.2';   // shown on the title screen; bump it with each build so a cached page is easy to spot
+const APP_VERSION = 'v0.3';   // shown on the title screen; bump it with each build so a cached page is easy to spot
 document.getElementById('splash-ver').textContent = APP_VERSION;
 let POINTS = GT7Data.points.slice();
 // The app's one data layer: every season and career row lives in the career documents, read and written through the Model.

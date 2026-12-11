@@ -44,7 +44,7 @@
     async function ensureEngine(){
       var engine = '';
       try{ var r = await fetch('/ocr/ping', { cache: 'no-store' }); if(r.ok) engine = (await r.json()).engine || ''; }catch(e){}
-      if(!engine) throw new Error('Watch GT7 needs the GT Tracker launcher to read the screen: open the tracker through it, not as a plain file.');
+      if(!engine) throw new Error('Watch GT7 needs a screen reader from the GT Tracker launcher. The Mac launcher has one; the Windows launcher does not yet, so on Windows enter grids and results by hand. (On a Mac, open the tracker through the launcher, not as a plain file.)');
       say('Reading the screen with ' + engine + '.');
     }
     // Text lines of a canvas from the launcher's engine: [{text, x0, y0, x1, y1}] in the canvas's own pixels, top to bottom.
