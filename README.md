@@ -1,6 +1,6 @@
 # GT Tracker
 
-A career tracker for Gran Turismo 7, built around the [Spirit of Racing](https://github.com/voodoovaj/spiritofracing) app and [GT Integrale](https://www.gtplanet.net/forum/threads/gran-turismo-integrale-a-gt7-custom-career-is-available-now.427221/) custom career. It runs on your own computer in your web browser. Nothing is uploaded and nothing leaves your computer.
+A championship tracker for Gran Turismo 7 Custom Races, built around the [Spirit of Racing](https://github.com/voodoovaj/spiritofracing) app and [GT Integrale](https://www.gtplanet.net/forum/threads/gran-turismo-integrale-a-gt7-custom-career-is-available-now.427221/) custom career. It runs on your own computer in your web browser. Nothing is uploaded and nothing leaves your computer. The code was written by Claude (Anthropic's AI) under my direction.
 
 ## How to run it
 

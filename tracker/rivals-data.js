@@ -200,7 +200,7 @@
   function genStyle(name){ var r = rng(hash('style|' + nameKey(name))); return pickOf(r, STYLES); }
 
   // Nationality codes that name the same country compare equal; a missing code on either side is compatible (a scan does not always give one).
-  var NAT_ALIAS = { GER: 'DEU', ENG: 'GBR', SCO: 'GBR', WAL: 'GBR', UK: 'GBR', HOL: 'NLD', SUI: 'CHE', RSA: 'ZAF', POR: 'PRT', DEN: 'DNK', GRE: 'GRC' };
+  var NAT_ALIAS = { GER: 'DEU', ENG: 'GBR', SCO: 'GBR', WAL: 'GBR', UK: 'GBR', HOL: 'NLD', NED: 'NLD', SUI: 'CHE', OMN: 'OMA', NZD: 'NZL', PLD: 'POL', PRU: 'PER', RSA: 'ZAF', POR: 'PRT', DEN: 'DNK', GRE: 'GRC' };
   function natKey(n){ n = String(n || '').toUpperCase(); return NAT_ALIAS[n] || n; }
   function natOk(a, b){ return !natKey(a) || !natKey(b) || natKey(a) === natKey(b); }
 
@@ -212,16 +212,21 @@
     if(fb && !natOk(nat, fb.nat)) fb = null;
     return sh || fb ? { key: k, sheet: sh, docx: fb } : null;
   }
-  // The researched entry for a real person (window.GT7RealBios, keyed by first initial + surname), whether the name came as "B. Gachot" or "Bertrand Gachot".
+  // The researched entry for a real person (window.GT7RealBios, keyed by first initial + surname; when two people share that key the later one is keyed by first name + surname), whether the name came as "B. Gachot" or "Bertrand Gachot".
   function realEntry(name, nat, who){
-    var R = root.GT7RealBios, p = who && (who.last || who.first) ? who : U.parseName(name), ini = p.initial || (p.first ? p.first.charAt(0) : ''), e;
+    var R = root.GT7RealBios, p = who && (who.last || who.first) ? who : U.parseName(name), ini = p.initial || (p.first ? p.first.charAt(0) : ''), e, keys;
     if(!R || !p.last) return null;
-    e = R[nameKey(ini + p.last)] || (!ini && R[nameKey(p.last)]);
-    if(!e || !e.first) return null;
-    if(!natOk(nat, e.nat)) return null;                 // same name, other nationality: a different person
-    if(p.first && nameKey(e.first) !== nameKey(p.first)) return null;
-    if(ini && nameKey(e.first).charAt(0) !== nameKey(ini.charAt(0))) return null;
-    return e;
+    keys = [nameKey(ini + p.last)];
+    if(p.first) keys.push(nameKey(p.first + p.last));
+    for(var i = 0; i < keys.length; i++){
+      e = R[keys[i]];
+      if(!e || !e.first || !natOk(nat, e.nat)) continue;                         // same name, other nationality: a different person
+      if(p.first && nameKey(e.first) !== nameKey(p.first)) continue;
+      if(ini && nameKey(e.first).charAt(0) !== nameKey(ini.charAt(0))) continue;
+      return e;
+    }
+    e = !ini && R[nameKey(p.last)];
+    return e && e.first && natOk(nat, e.nat) ? e : null;
   }
   // One line about the team (a real person's team), or '' when none is on file.
   function teamBlurb(team){ var T = root.GT7RealBios && root.GT7RealBios._teams; return team && T && T[nameKey(team)] || ''; }

@@ -7,9 +7,9 @@
   if(typeof module === 'object' && module.exports) module.exports = factory(require('./util.js'));
   else root.GT7Schema = factory(root.GT7Util);
 })(typeof self !== 'undefined' ? self : this, function(U){
-  // Version 4: the stored word "licence" became "license" (STEPS[3]). Version 3: car names follow the car list's current spelling (STEPS[2]).
+  // Version 6: a series row keeps `scanned`, the drivers a Race Settings scan has read for it (STEPS[5] gives older series an empty list). Version 5: the Historic grids' ids follow their new names (STEPS[4], HIST_IDS). Version 4: one stored word changed its spelling (STEPS[3], now a no-op). Version 3: car names follow the car list's current spelling (STEPS[2]).
   // Version 2: a driver row carries first / initial / last / real. migrate() lifts an older document.
-  var VERSION = 4;
+  var VERSION = 6;
   // The early-game balance knob: tire sets charged each time the player enters a series with a car (SCHEMA.md 7.4). Raise it to make entries dearer.
   var ENTRY_SETS = 1;
   var TIRE_PRICE = { comfort: { hard: 2500, medium: 3000, soft: 3500 }, sport: { hard: 4500, medium: 5000, soft: 5500 },
@@ -66,10 +66,10 @@
     team: maker(function(){ return { career_id: null, name: '' }; }),
     season: maker(function(){ var t = Date.now(); return { career_id: null, ordinal: 0, label: '', kind: 'league', template_id: null,
       parent_season_id: null, state: 'setup', points_table: [], race_settings: {}, lic_seed: null, lic_nat: null, final_table: null,
-      run: { cars_set: false, lineup: {}, pick: null, lic_base: 0, hist_base: 0, lic_team: '', medals: null },
+      run: { cars_set: false, lineup: {}, in_line: {}, pick: null, lic_base: 0, hist_base: 0, lic_team: '', medals: null, finish: false },
       teams: [], planned_rounds: null, paddock_state: { fired: {}, pkg_at: null, cool: 0, media_cool: 0, loan_at: null, invited: {}, challenge: null }, flags: {}, created_at: t, ended_at: null, last_played_at: t }; }),
     series: maker(function(){ return { season_id: null, ordinal: 0, template_id: null, name: '',
-      restriction: null, status: 'upcoming' }; }),
+      restriction: null, status: 'upcoming', scanned: [] }; }),
     round: maker(function(){ return { series_id: null, season_id: null, ordinal: 0, track: '',
       laps: null, minutes: null, tod: null, x: null, forecast: null, weather_roll: null, grid: [], reverse_grid: false,
       team_orders: false, field_penalty: null, goal: null, status: 'upcoming', source: 'manual' }; }),
@@ -81,7 +81,7 @@
     incident: maker(function(){ return { career_id: null, car_ownership_id: null, round_id: null, at: null, severity: 'moderate',
       note: null }; }),
     message: maker(function(){ return { career_id: null, season_id: null, round_id: null, at: Date.now(), sender: '', subject: '', body: '',
-      time: null, type: null, read: false, archived: false, act: null }; }),
+      time: null, type: null, read: false, archived: false, pinned: false, act: null }; }),
     deal: maker(function(){ return { career_id: null, season_id: null, kind: 'sponsor', status: 'offered', terms: {}, car_ownership_id: null,
       created_at: Date.now(), resolved_at: null }; }),
     relationship: maker(function(){ return { career_id: null, driver_id: null, season_id: null, value: 2 }; }),
@@ -101,10 +101,12 @@
   // ── Migration ────────────────────────────────────────────────────────────
   // Each step lifts a document one version, in place. A step never rewrites what it cannot read: a name that does not parse stays whole in `last`
   // and every existing display `name` is kept exactly as saved.
+  // The five Historic grids whose ids changed with their names (HIST-JGTC and HIST-F1 kept theirs).
+  var HIST_IDS = { 'HIST-LM1': 'HIST-WSC', 'HIST-LM2': 'HIST-FGT', 'HIST-GA1': 'HIST-GRA', 'HIST-GA2': 'HIST-DTM', 'HIST-NASCAR': 'HIST-NSCR' };
   var STEPS = {
     1: function(doc){   // 1 -> 2: the driver's name split into parts, and the real-person flag
       var real = {}, license = {};
-      (doc.seasons || []).forEach(function(s){ if(s.kind === 'licence') license[s.id] = true; });   // a version 1 document still spells it the old way
+      (doc.seasons || []).forEach(function(s){ if(s.kind === 'license') license[s.id] = true; });
       (doc.season_entries || []).forEach(function(e){ if(license[e.season_id]) real[e.driver_id] = true; });
       (doc.drivers || []).forEach(function(d){
         var p = U.parseName(d.name);
@@ -126,12 +128,24 @@
         if(hit){ o.car_id = hit.id; o.car_label = null; } else o.car_label = n;
       });
     },
-    3: function(doc){   // 3 -> 4: the stored word "licence" became "license": the season kind, the awards table, the deal kind and the ledger kind
-      (doc.seasons || []).forEach(function(s){ if(s.kind === 'licence') s.kind = 'license'; });
-      if(doc.licence_awards){ doc.license_awards = doc.license_awards || []; doc.licence_awards.forEach(function(a){ doc.license_awards.push(a); }); delete doc.licence_awards; }
-      if(!doc.license_awards) doc.license_awards = [];
-      (doc.deals || []).forEach(function(x){ if(x.kind === 'licence_offer') x.kind = 'license_offer'; if(typeof x.id === 'string') x.id = x.id.replace(/^licence_offer:/, 'license_offer:'); });
-      (doc.ledger || []).forEach(function(l){ if(l.kind === 'licence_bonus') l.kind = 'license_bonus'; });
+    3: function(){},   // 3 -> 4: the spelling of one stored word changed; no file in that format is left, so the step does nothing (version numbers stay continuous)
+    4: function(doc){   // 4 -> 5: five Historic grids took ids that match their names; every place a save keeps a grid id takes the new one
+      var id = function(v){ return Object.prototype.hasOwnProperty.call(HIST_IDS, v) ? HIST_IDS[v] : v; };
+      var keys = function(o){ var out = {}; Object.keys(o || {}).forEach(function(k){ out[id(k)] = o[k]; }); return out; };
+      (doc.seasons || []).forEach(function(s){
+        s.template_id = id(s.template_id);
+        if(s.final_table && s.final_table.league) s.final_table.league = id(s.final_table.league);
+        var rs = s.race_settings; if(!rs) return;
+        if(rs.preset) rs.preset = id(rs.preset);
+        (rs.free_series || []).forEach(function(f){ if(f.preset) f.preset = id(f.preset); if(f.code) f.code = id(f.code); });
+        var ps = s.paddock_state; if(ps){ ps.fired = (function(o){ var out = {}; Object.keys(o || {}).forEach(function(k){ var m = /^(hd:)(.+)$/.exec(k); out[m ? m[1] + id(m[2]) : k] = o[k]; }); return out; })(ps.fired); ps.invited = keys(ps.invited); }
+      });
+      (doc.series || []).forEach(function(x){ x.template_id = id(x.template_id); if(Object.prototype.hasOwnProperty.call(HIST_IDS, x.name)) x.name = HIST_IDS[x.name]; });   // a Historic series was named by its grid id
+      var pg = doc.career && doc.career.progress; if(pg){ if(pg.hist_open) pg.hist_open = keys(pg.hist_open); if(pg.hist_inv) pg.hist_inv = keys(pg.hist_inv); if(pg.hist_seen) pg.hist_seen = keys(pg.hist_seen); }
+      (doc.messages || []).forEach(function(m){ if(m.act && m.act.id) m.act.id = id(m.act.id); });
+    },
+    5: function(doc){   // 5 -> 6: each series row gains the list of drivers a scan has read; no earlier scan is carried over (a grid is scanned again once)
+      (doc.series || []).forEach(function(x){ if(!Array.isArray(x.scanned)) x.scanned = []; });
     }
   };
   // Lifts doc (any older version) to VERSION in place and returns it; a newer or unknown version is left for the caller to refuse.

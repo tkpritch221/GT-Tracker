@@ -175,7 +175,7 @@
   function seriesScope(x){
     var lg = C().league(), now = C().curSeries();
     if(!lg || !x.se) return null;
-    return { k: lg.series.findIndex(function(s){ return s.code === x.se.code; }) + 1, n: lg.series.length, next: now && now.code !== x.se.code ? now : null };
+    return { k: lg.series.findIndex(function(s){ return s.code === C().baseCode(x.se.code); }) + 1, n: lg.series.length, next: now && now.code !== x.se.code ? now : null };
   }
 
   // ── Sponsor deals ─────────────────────────────────────────────────────────
@@ -568,25 +568,59 @@
   // Between league seasons, a Historic grid whose gate is met (career.js histGate) sends an invitation, once or twice per grid: one to a few of
   // its lesser teams, or, when the player is far past the gate, a front-of-grid swap. At most HIST_CAP messages go out at a time. Accepting
   // opens the grid for good. Free play and the settings override leave nothing to invite.
+  // An invitation is never lost: a grid whose gate is met keeps inviting, one new round per league season, until it is accepted (HIST_ROUNDS
+  // used to stop it for good after two; it now only paces them). The first firing after a gate is met is never skipped.
   var HIST_CAP = 3, HIST_ROUNDS = 2;
   function histInvites(){
-    var L = root.GT7License, nat = (C().player() || {}).nat || '', out = [], sent = C().histInvited();
+    var L = root.GT7License, nat = (C().player() || {}).nat || '', out = [], sent = C().histInvited(), seen = (C().histSeen && C().histSeen()) || {};
     C().histInvitable(nat).forEach(function(g){
-      if(out.length >= HIST_CAP || (sent[g.id] || 0) >= HIST_ROUNDS) return;
+      if(out.length >= HIST_CAP) return;
+      if(seen[g.id] === A().curSeason) return;   // one invitation per grid per league season
+      if((sent[g.id] || 0) >= HIST_ROUNDS && (sent[g.id] - HIST_ROUNDS) % 3 !== 0) { C().noteHistInvite(g.id); return; }   // after the first two, only every third league season: a reminder, not a flood
       var c = L.champ(g.id), teams = L.teamsOf(c), seed = A().curSeason + '|' + g.id, n = teams.length, h = L.hash ? L.hash(seed) : seed.length, ord1 = (sent[g.id] || 0) + 1;
       var picks = g.far ? [teams[h % Math.min(3, n)]] : teams.slice(Math.ceil(n / 2)).map(function(t, i, a){ return { t: t, k: (h * (i + 3)) % 97 }; })
         .sort(function(a, b){ return a.k - b.k; }).slice(0, 1 + h % 3).map(function(x){ return x.t; });
       picks.forEach(function(team){
         if(out.length >= HIST_CAP) return;
-        out.push(msg(team + ' (Team Principal)', (g.far ? 'A front-row seat: ' : 'An invitation: ') + c.name,
+        out.push(msg(team + ' (Team Principal)', (g.far ? 'A front-row seat: ' : 'An invitation: ') + (c.short || c.name),   // a team writes: the short name in the subject, the full name in the body
           g.far ? 'Your name carries weight now. We would swap a front-of-grid seat in the ' + c.name + ' for a driver like you. Accept and the grid is yours to race whenever you like.'
             : team + ' is entered in the ' + c.name + ' and would like you in a car. The grid is open to you from now on if you accept.', 'offer', 'Historic', { t: 'hist', id: g.id, team: team, n: ord1 }));
       });
       C().noteHistInvite(g.id);
+      if(C().noteHistSeen) C().noteHistSeen(g.id, A().curSeason);
     });
     return out;
   }
   function acceptHist(id, team){ C().unlockHist(id, team); C().refresh(); }
+  // League seat offers: after a finished league season, the team seats the result opens (offers.js). Accepting starts that league with the
+  // player in that team's seat; declining closes just that one. Sent once per finished season, at most OFFERS.CAP (or four when promoting).
+  function leagueOffers(){
+    var O = root.GT7Offers, K = root.GT7Carry, g = C().nextLeagueGate(), out = [];
+    if(!O || !K || !g || !g.finished) return out;
+    var sn = C().snapshotOf(C().family().league), me = C().player().name, place = 0, champ = false;
+    (sn && sn.table || []).forEach(function(t){ if(t.name === me) place = t.pos; });
+    champ = place === 1;
+    var teamsOf = function(lg){ return K.teamsOf(lg, root.GT7Data && root.GT7Data.leagues); };
+    var to = g.promoted ? g.options.filter(function(o){ return !o.missing.length; }).map(function(o){ return o.name; }) : [];
+    var teams = {}; to.concat(['Formula X', 'Formula 1']).forEach(function(lg){ teams[lg] = teamsOf(lg); });
+    var skip = champ && (K.GATES[g.league] || {}).jump || '';
+    var list;
+    if(g.promoted) list = O.offersFor({ to: to.filter(function(n){ return teams[n].length; }), teams: teams, place: place, champion: champ, mine: '', seed: A().curSeason, skip: skip });
+    else if(!g.loop && K.GATES[g.league]){   // a forced league missed: the prior league for sure, plus offers from leagues already finished at or above it
+      var order = C().leagueNames(), prior = C().priorLeague ? C().priorLeague(g.league) : '';
+      list = prior ? O.demotionOffers({ prior: prior, priorTeam: '', from: g.league, done: C().leaguesDone(), order: order, teams: teams, seed: A().curSeason }) : [];
+      list.forEach(function(x){ x.demote = true; });
+    }else list = [];
+    return list.map(function(x){ x.team = x.team || (x.kind === 'home' ? '' : x.team); return x; }).filter(function(x){ return x.team || x.kind === 'home'; }).map(function(x){
+      if(x.kind === 'home') return msg('League office', 'A place in the ' + x.league, 'You did not make it past the ' + g.league + ' League this time. The ' + x.league + ' League has a seat for you.', 'offer', 'League', { t: 'seat', key: A().curSeason + '|' + x.league + '|home', league: x.league, team: '', demote: true });
+      return msg(x.team + ' (Team Principal)', (x.kind === 'super' ? 'A step up: ' : 'A seat: ') + x.team + ' · ' + x.league,
+        x.team + ' would like you in a car for the ' + x.league + ' season. Accept and the season starts with you in that seat.', 'offer', 'League',
+        { t: 'seat', key: A().curSeason + '|' + x.league + '|' + x.team, league: x.league, team: x.team });
+    });
+  }
+  function sendLeagueOffers(){ var list = leagueOffers(); if(list.length) deliver(list); }
+  function acceptSeat(key, league, team){ root.GT7Bridge.nextLeague(league, team); }
+  function declineSeat(key){ var p = load(); p.fired['ls:' + key] = 1; save(p); C().refresh(); }
   // Declining closes this invitation (every team's copy of it) and costs nothing. A grid is invited at most HIST_ROUNDS times, so a
   // later invitation (a higher n) is still open; one from before n was stored counts as the first.
   function declineHist(id){ var p = load(); p.fired['hd:' + id] = C().histInvited()[id] || 1; save(p); C().refresh(); }
@@ -606,9 +640,9 @@
     var L = root.GT7License, rank = AWE_TIERS.indexOf(li.tier.slice(0, 2)) < 0 ? AWE.length - 1 : AWE_TIERS.indexOf(li.tier.slice(0, 2)),
       tn = L.tier(li.tier).name, out = [];
     if(!li.passed){
-      out.push(msg('License office', tn + ' licence not earned', 'You finished ' + ord(res.place) + '. The licence needs a top-' + li.passTop + ' finish. You can enter the championship again from the Home page whenever you are ready.', 'crew_chief', 'License'));
+      out.push(msg('License office', tn + ' license not earned', 'You finished ' + ord(res.place) + '. The licence needs a top-' + li.passTop + ' finish. You can enter the championship again from the Home page whenever you are ready.', 'crew_chief', 'License'));
     }else{
-      out.push(msg('License office', tn + ' licence' + (li.title ? ': champion' : ' earned'),
+      out.push(msg('License office', tn + ' license' + (li.title ? ': champion' : ' earned'),
         (li.title ? 'Champion. ' : 'Licence granted. ') + 'You finished ' + ord(res.place) + (res.total ? ' and ' + money(res.total) + ' in all has been paid' : '') + '. ' + AWE[rank][0]
         + (li.car ? '\n\nThe title also brings you the ' + li.car + '.' : ''), 'crew_chief', 'License'));
       if(li.team){
@@ -661,6 +695,8 @@
       buttons: function(p, a){ return [['Accept', 'GT7Bridge.acceptLicense(' + [a.tier, a.champ, a.team || ''].map(q).join(', ') + ')']]; } },   // every license seat names its championship
     hist: { open: function(p, a){ return !C().histUnlocked(a.id) && (a.n || 1) > (p.fired['hd:' + a.id] || 0); },
       buttons: function(p, a){ return [['Accept', "GT7Paddock.acceptHist(" + q(a.id) + ", " + q(a.team || '') + ")"], ['Decline', "GT7Paddock.declineHist(" + q(a.id) + ")"]]; } },
+    seat: { open: function(p, a){ var g = C().nextLeagueGate(); return !!(g && g.finished && !p.fired['ls:' + a.key] && (a.demote || g.options.concat(g.also || []).some(function(o){ return o.name === a.league && !o.missing.length; }) || a.league === g.league)); },
+      buttons: function(p, a){ return [['Accept', "GT7Paddock.acceptSeat(" + q(a.key) + ", " + q(a.league) + ", " + q(a.team) + ")"], ['Decline', "GT7Paddock.declineSeat(" + q(a.key) + ")"]]; } },
     grid: { open: function(){ return C().needsCars(); },
       buttons: function(){ return [['Go to the grid', 'GT7Bridge.toGrid()']]; } }
   };
@@ -708,5 +744,5 @@
       (dec ? '<div style="margin-top:10px">' + dec + '</div>' : '') + '</div>';
   }
 
-  root.GT7Paddock = { acceptHist: acceptHist, actionsFor: actionsFor, waiting: waiting, openTest: openTest, histOpen: histOpen, declineHist: declineHist, licOffers: licOffers, clearLicOffers: clearLicOffers, repHtml: repHtml, licenseResult: licenseResult, licenseResultQuiet: licenseResultQuiet, afterRound: afterRound, quietRound: quietRound, seasonStart: seasonStart, seasonStartQuiet: seasonStartQuiet, accept: accept, decline: decline, mediaChoice: mediaChoice, tmReply: tmReply, rivalry: rivalry, acceptLoan: acceptLoan, declineLoan: declineLoan, pressDay: pressDay, rep: rep, unlocked: unlocked, _raceDelta: raceDelta };
+  root.GT7Paddock = { acceptHist: acceptHist, histInvites: histInvites, leagueOffers: leagueOffers, sendLeagueOffers: sendLeagueOffers, acceptSeat: acceptSeat, declineSeat: declineSeat, actionsFor: actionsFor, waiting: waiting, openTest: openTest, histOpen: histOpen, declineHist: declineHist, licOffers: licOffers, clearLicOffers: clearLicOffers, repHtml: repHtml, licenseResult: licenseResult, licenseResultQuiet: licenseResultQuiet, afterRound: afterRound, quietRound: quietRound, seasonStart: seasonStart, seasonStartQuiet: seasonStartQuiet, accept: accept, decline: decline, mediaChoice: mediaChoice, tmReply: tmReply, rivalry: rivalry, acceptLoan: acceptLoan, declineLoan: declineLoan, pressDay: pressDay, rep: rep, unlocked: unlocked, _raceDelta: raceDelta };
 })(typeof self !== 'undefined' ? self : this);

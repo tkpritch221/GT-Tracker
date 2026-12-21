@@ -6,7 +6,7 @@
  *   spotlight  roughly every fourth race, a profile of an in-form driver in your field, else an up-and-comer from another league
  */
 (function(root){
-  function hash(str){ var h = 7; str = String(str); for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
+  var hash = (root.GT7Util || require('./util.js')).hash;
   function sp(seed, a){ return a[hash(seed) % a.length]; }
   // A seeded stand-in for a random pick: the nth call under one base always gives the same answer, so a re-sim or reload keeps the tone.
   function seeded(base){ var n = 0; return function(a){ return a[hash(base + '|' + (n++)) % a.length]; }; }

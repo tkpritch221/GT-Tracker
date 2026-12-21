@@ -1,6 +1,6 @@
 /* store.js
  * Store adapter over the versioned career documents (see SCHEMA.md section 6): one JSON key per career
- * (gt2_career_<id>) plus an index key (gt2_index). Every multi-key change goes through commit(), which
+ * (gt2_career_<id>), kept packed in pieces (pieces.js and squeeze.js: lossless, about a tenth of the size, and a save packs only the pieces that changed), plus an index key (gt2_index) that stays plain. Every multi-key change goes through commit(), which
  * restores the previous values if any write fails, so a quota error never leaves a partial write.
  * The backend is pluggable: { get(key) -> string|null, set(key, string), remove(key) }.
  * localBackend(storage) wraps a Storage object handed in by the caller; memoryBackend() is for tests.
@@ -8,9 +8,9 @@
  * Calls are synchronous today; callers should still await them so a later async backend can drop in.
  */
 (function(root, factory){
-  if(typeof module === 'object' && module.exports) module.exports = factory(require('./schema.js'));
-  else root.GT7Store = factory(root.GT7Schema);
-})(typeof self !== 'undefined' ? self : this, function(Schema){
+  if(typeof module === 'object' && module.exports) module.exports = factory(require('./schema.js'), require('./pieces.js'));
+  else root.GT7Store = factory(root.GT7Schema, root.GT7Pieces);
+})(typeof self !== 'undefined' ? self : this, function(Schema, Pieces){
   var PREFIX = 'gt2_', INDEX_KEY = PREFIX + 'index', CAREER_PREFIX = PREFIX + 'career_', BEFORE_PREFIX = PREFIX + 'before_v';   // gt2_before_v<N>_<id>: a career as it was stored before its first save by a newer version
 
   // Errors carry a stable name: NotFound, Unsupported, QuotaExceeded, Invalid, Conflict.
@@ -20,6 +20,10 @@
     for(k in extra) e[k] = extra[k];
     return e;
   }
+  // A career is stored as packed pieces. packDoc and readDoc are the plain way in and out (a test, an export); the store itself keeps each career's
+  // pieces from its last read or write, so a save packs only what changed.
+  function packDoc(doc){ return Pieces.encode(doc, null).text; }
+  function readDoc(raw){ return Pieces.decode(raw).doc; }
   function isQuota(e){ return !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014); }
 
   function memoryBackend(initial){
@@ -40,8 +44,8 @@
   }
 
   // ref (optional): the reference data (GT7Data) a migration step may need, such as the car list's old-name table; it is read when a document is loaded.
-  function make(backend, ref){
-    var key = function(id){ return CAREER_PREFIX + id; }, batch = null;   // batch: { careerId: { doc, dirty } } while store.batch is running
+  function make(backend, ref, onRefuse){   // onRefuse(err): called when a write is refused (a full browser store), before the error is thrown
+    var key = function(id){ return CAREER_PREFIX + id; }, batch = null, known = {}, stamp = {};   // known: career id -> the pieces of its stored text as last read or written; stamp: career id -> { text, version } of that same stored text   // batch: { careerId: { doc, dirty } } while store.batch is running
     function refData(){ return typeof ref === 'function' ? ref() : ref; }
 
     // Applies [key, string|null] writes in order; on any failure puts every touched key back as it was.
@@ -55,7 +59,9 @@
         });
       }catch(e){
         done.reverse().forEach(function(d){ if(d[1] === null) backend.remove(d[0]); else backend.set(d[0], d[1]); });
-        throw isQuota(e) ? fail('QuotaExceeded', 'storage is full; nothing was written', { cause: e }) : e;
+        var err = isQuota(e) ? fail('QuotaExceeded', 'storage is full; nothing was written', { cause: e }) : e;
+        if(typeof onRefuse === 'function'){ try{ onRefuse(err); }catch(_){} }   // the page tells the player; no write path can fail unseen
+        throw err;
       }
     }
 
@@ -65,9 +71,9 @@
     }
     // The stored document, or null when absent. Never hands back a version newer than the app knows.
     function stored(id){
-      var raw = backend.get(key(id)), doc;
-      if(raw === null) return null;
-      doc = JSON.parse(raw);
+      var raw = backend.get(key(id)), got, doc;
+      if(raw === null){ delete known[id]; delete stamp[id]; return null; }
+      got = Pieces.decode(raw); doc = got.doc; known[id] = got.known; stamp[id] = { text: raw, version: doc.schema_version };
       refuseNewer(doc.schema_version, 'career ' + id);
       return Schema.migrate(doc, refData());                     // an older document is lifted in memory and written back at its next save
     }
@@ -102,16 +108,23 @@
     }
     // Writes documents and the index together; refuses to overwrite a stored document of a newer version.
     function write(docs){
-      docs.forEach(function(d){ stored(d.career.id); });
       // The first save of a career that is still stored in an older format keeps that stored text, once, beside it: a migration that went wrong is then
       // recoverable, and nothing has to ask the player anything while the app loads. An existing copy is never overwritten (the oldest one is the useful one).
-      var keep = [];
+      // The stored career is read once here: it is checked against newer versions, and its version tells whether an old copy is kept.
+      var keep = [], fresh = {};
       docs.forEach(function(d){
-        var raw = backend.get(key(d.career.id)), was = raw === null ? null : JSON.parse(raw).schema_version, k = BEFORE_PREFIX + was + '_' + d.career.id;
-        if(was != null && was < Schema.VERSION && backend.get(k) === null) keep.push([k, raw]);
+        var id = d.career.id, raw = backend.get(key(id)), was = null, got;
+        if(raw !== null){
+          if(stamp[id] && stamp[id].text === raw) was = stamp[id].version;   // this very text was read or written a moment ago: no need to open it again
+          else{ got = Pieces.decode(raw); known[id] = got.known; was = got.doc.schema_version; stamp[id] = { text: raw, version: was }; }
+          refuseNewer(was, 'career ' + id);
+        }else{ delete known[id]; delete stamp[id]; }
+        if(was != null && was < Schema.VERSION && backend.get(BEFORE_PREFIX + was + '_' + id) === null) keep.push([BEFORE_PREFIX + was + '_' + id, raw]);
       });
-      commit(keep.concat(docs.map(function(d){ return [key(d.career.id), JSON.stringify(d)]; }))
+      var texts = {};
+      commit(keep.concat(docs.map(function(d){ var e = Pieces.encode(d, known[d.career.id]); fresh[d.career.id] = e.known; texts[d.career.id] = e.text; return [key(d.career.id), e.text]; }))
         .concat([[INDEX_KEY, JSON.stringify(indexWith(readIndex(), docs))]]));
+      docs.forEach(function(d){ var id = d.career.id; known[id] = fresh[id]; stamp[id] = { text: texts[id], version: d.schema_version }; });   // only once the write went through
     }
     var store = {
       index: function(){ return readIndex().careers; },
@@ -169,6 +182,17 @@
         // a career that is deleted takes its kept pre-upgrade copies with it (for the formats this app has known)
         for(var v = 1; v < Schema.VERSION; v++) if(backend.get(BEFORE_PREFIX + v + '_' + id) !== null) gone.push([BEFORE_PREFIX + v + '_' + id, null]);
         commit(gone);
+        delete known[id]; delete stamp[id];
+      },
+      // What the app has stored: bytes by career (key and text, as the browser counts them: two bytes a character) and in all. The browser allows a site
+      // roughly 5 MB, so this is what a "storage is full" refusal is about.
+      usage: function(){
+        var idx = readIndex(), total = 0, per = idx.careers.map(function(c){
+          var raw = backend.get(key(c.id)) || '', n = (key(c.id).length + raw.length) * 2; total += n;
+          return { id: c.id, name: c.name || c.id, bytes: n };
+        });
+        [INDEX_KEY].forEach(function(k){ var raw = backend.get(k) || ''; total += (k.length + raw.length) * 2; });
+        return { total: total, careers: per, limit: 5 * 1024 * 1024 };
       },
       exportAll: function(){
         return { schema_version: Schema.VERSION, careers: store.index().map(function(c){ return store.load(c.id); }) };
@@ -193,5 +217,5 @@
     return store;
   }
 
-  return { INDEX_KEY: INDEX_KEY, CAREER_PREFIX: CAREER_PREFIX, BEFORE_PREFIX: BEFORE_PREFIX, make: make, memoryBackend: memoryBackend, localBackend: localBackend };
+  return { INDEX_KEY: INDEX_KEY, CAREER_PREFIX: CAREER_PREFIX, BEFORE_PREFIX: BEFORE_PREFIX, packDoc: packDoc, readDoc: readDoc, make: make, memoryBackend: memoryBackend, localBackend: localBackend };
 });

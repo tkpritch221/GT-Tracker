@@ -5,7 +5,7 @@
  * order into saveRound(r, positions).
  *
  * Settings (GT7Prefs.settings): rabbit_mode (auto | on | off), rabbit_key (remembered pace-car key), autoapply (record without the review
- * pause when validation is clean), solo (default true: each driver is their own entry), theme (neutral | integrale). Screen state (GT7Prefs.ui): staged_grid (a scanned Race Settings grid waiting for confirmation), pending_grid, setup.<season>.
+ * pause when validation is clean), solo (default true: each driver is their own entry), theme (neutral | integrale). Screen state (GT7Prefs.ui): staged_grid (a scanned Race Settings grid waiting for confirmation), setup.<season>.
  * The player's name and nationality live in the career; driver nationality through GT7Career.natOf / setNat; colors below.
  */
 (function(root){
@@ -22,10 +22,7 @@
   }
 
   // Colors (team or driver name -> hex) and the misreads the player has mapped to a roster name (scan key -> roster key) are preferences.
-  // The name-to-color map. It was stored as 'colours' once; a value under the old key moves to 'colors' the first time it is read.
   function colors(){
-    var old = P.settings.get('colours', null);
-    if(old){ if(!P.settings.get('colors', null)) P.settings.set('colors', old); P.settings.remove('colours'); }
     return P.settings.get('colors', {});
   }
   function setColors(m){ P.settings.set('colors', Object.keys(m).length ? m : null); }
@@ -159,7 +156,7 @@
   }
   // Season length is optional. With a planned round count the whole calendar exists
   // up front; without one, an unscored round is always kept ahead so the engine never
-  // thinks the season has finished. "End season" removes that spare round.
+  // thinks the season has finished. Closing the season removes that spare round.
   function ensureHeadroom(){
     var s = season(), W = root.GT7World;
     if(!s || !s.drivers.length) return;
@@ -169,23 +166,16 @@
     else if(nextRound(s) < 0) appendRound(s, '');
   }
   // auto: the season's last race is in, so close it without asking (Integrale seasons are not optional).
-  function endSeason(auto){
-    auto = auto === true;
+  // The season's last race is in, so close it (Integrale seasons are not optional): called by the career when the final round is saved. There is no
+  // manual End season button, so there is nothing to confirm. Promotion: a license or Historic grid takes everyone in (the result decides the license);
+  // a league promotes by its default count.
+  function endSeason(){
     var s = season(), W = root.GT7World;
     if(!s.drivers.length) return;
     var C = root.GT7Career, promote = 0;
     var isLic = C && C.active() && C.league().champ;
-    if(isLic){
-      var lc = C.league(), lt = root.GT7License.tier(lc.tier);
-      if(!auto && !root.confirm('End "' + lc.title + '"? ' + (lt.open ? 'A top-' + lt.passTop + ' finish pays a bonus.' : 'The final standings decide whether you earn the license (top ' + lt.passTop + ').'))) return;
-      promote = s.drivers.length;
-    }else if(C && C.active() && auto){
-      promote = C.defaultPromote();
-    }else if(C && C.active()){
-      var ans = root.prompt('End "' + A().curSeason + '"? How many top drivers are promoted? Everyone else is archived (their garages are kept).', String(C.defaultPromote()));
-      if(ans == null) return;
-      promote = Math.max(0, parseInt(ans, 10) || 0);
-    }else if(!root.confirm('End "' + A().curSeason + '"? The spare upcoming round is removed and the season is closed out.')) return;
+    if(isLic) promote = s.drivers.length;
+    else if(C && C.active()) promote = C.defaultPromote();
     for(var r = s.calendar.length - 1; r >= 0; r--){
       if(U.roundDone(s, r)) break;
       s.calendar.pop(); s.drivers.forEach(function(d){ if(d.scores.length > s.calendar.length) d.scores.length = s.calendar.length; });
@@ -200,6 +190,7 @@
     }
     A().model.setOver(A().curSeason, true);
     persist();
+    if(!bulk && C && C.active() && !isLic && root.GT7Paddock && root.GT7Paddock.sendLeagueOffers) try{ root.GT7Paddock.sendLeagueOffers(); }catch(e){ console.warn(e); }
     var backTo = C && C.active() ? C.family().league : null, wasLic = isLic;
     if(W && !bulk) W.finale();
     if(!bulk) try{ root.checkChampionshipCelebration(A().curSeason); }catch(e){ console.warn(e); }
@@ -234,21 +225,6 @@
     return true;
   }
 
-  // ── New-career setup steps ──────────────────────────────────────────────
-  // 'watcher' (pick the Remote Play window) -> 'roster' (scan and confirm the field, step 2 of 2) -> done.
-  // No key means done, except a season holding only the player (an imported career), which starts at the first step.
-  function setupStep(){
-    var s = season(), v = P.ui.get(root.screenKey('setup'), null) || (s && s.drivers.length > 1 ? 'done' : 'watcher');
-    var C = root.GT7Career;
-    if(v !== 'done' && C && C.active() && C.counts(A().curSeason).done > 0) return 'done';   // a season with rounds on the board is past setup, whatever its saved mark says
-    return v === 'grid' ? 'done' : v === 'watcher' && state.running ? 'roster' : v;   // 'grid' was an older mark, now read as done; step 1 is finished the moment the watcher is running
-  }
-  function setSetup(v){ P.ui.set(root.screenKey('setup'), v === 'done' ? null : v); }
-  function setupDone(from){
-    if(from === 'watcher'){ setSetup('roster'); }
-    else { setSetup('done'); }
-    root.showPage('career'); render(); refreshApp();
-  }
   // kind: 'integrale' (a league sets the calendar, purses and car rules) or 'free' (no league; the
   // calendar grows as you race, or you build one with Edit on the Careers tab). Asked first, whenever a career begins.
   function newCareer(kind, league, name){
@@ -265,9 +241,9 @@
     if(lg) P.settings.set('theme', 'integrale');   // the Integrale look is the default for Integrale and license careers
     applyTheme();
     closeChooser(); root.dismissSplash();
-    state.proposal = null; clearStaged(); P.ui.remove('pending_grid');
+    state.proposal = null; clearStaged();
     if(lg) preloadLeague(pname, pnat, lg);
-    setSetup('watcher'); root.showPage('career'); render(); refreshApp();
+    root.showPage('career'); render(); refreshApp();
     if(kind === 'free') openSeriesDialog();
     return true;
   }
@@ -304,6 +280,24 @@
     return o;
   }
   function closeChooser(){ closeDialog('gtw-kind'); }
+  // The player holds two or more copies of the car the scan read for them and is in none of them: ask which one it is. The scan's rows wait here; the
+  // chosen copy becomes the car they are in, and the same scan is then applied to it. Cancel leaves everything as it was.
+  var asking = null;
+  function askWhichCopy(rows, opt, again){
+    var C = root.GT7Career, list = C && C.copiesAsk(rows); if(!list || !list.length) return false;
+    asking = { rows: rows, opt: opt, again: again };
+    openDialog('gtw-copy', 'max-width:520px;width:92%;padding:22px', '<div class="card-title">Which ' + esc(list[0].car) + ' is yours?</div>' +
+      '<div class="gtw-dim" style="margin-bottom:10px">You have more than one. Pick the one you are racing: this scan and the next ones update it.</div>' +
+      list.map(function(c){ return '<div class="gtw-row"><button class="btn-ghost" onclick="GT7Bridge.pickCopy(\'' + c.id + '\')">This one</button><span>' + esc(c.label) + '</span></div>'; }).join('') +
+      '<div class="gtw-actions"><button class="btn-ghost" onclick="GT7Bridge.cancelCopy()">Not now</button></div>');
+    return true;
+  }
+  function pickCopy(id){
+    var C = root.GT7Career, a = asking; asking = null; closeDialog('gtw-copy');
+    if(!a || !C || !C.chooseCopy(id)) return;
+    a.again(); persist(); render(); refreshApp();
+  }
+  function cancelCopy(){ asking = null; closeDialog('gtw-copy'); root.showToast('Your car in this scan was not recorded. Scan again and choose when asked.', 'var(--amber)'); }
   function chooseKind(name){
     var nm = name ? ", '" + String(name).replace(/[\\']/g, '') + "'" : '';
     openDialog('gtw-kind', 'max-width:520px;width:92%;padding:22px',
@@ -314,7 +308,7 @@
       '<label>Country ' + natSelect('gtw-pnat', S.nat(), '', 'Choose') + '</label></div></div>' +
       '<div class="gtw-kindopt"><b>Integrale career</b><div class="gtw-dim">Starts in the Beginner league with the Tier 5 license open to you. Later leagues and license tiers unlock as you progress. Series, calendar, purses, prizes and car rules follow the Integrale doc.</div>' +
       '<div class="gtw-row"><button class="btn" onclick="GT7Bridge.newCareer(\'integrale\', \'\'' + nm + ')">Start Integrale career</button>' +
-      (root.GT7Files ? '<button class="btn-ghost" onclick="GT7Files.pickFile(' + (name ? "\'" + String(name).replace(/[\\']/g, '') + "\'" : '') + ')">Import</button><span class="gtw-dim">a backup or progress file</span>' : '') + '</div></div>' +
+      (root.GT7Files ? '<button class="btn-ghost" onclick="GT7Files.pickFile()">Import</button><span class="gtw-dim">a backup file</span>' : '') + '</div></div>' +
       '<div class="gtw-kindopt"><b>Free play</b><div class="gtw-dim">No league. You race what you like; the calendar grows as you go, or build one yourself with Edit on the Careers tab.</div>' +
       '<div class="gtw-row"><button class="btn-ghost" onclick="GT7Bridge.newCareer(\'free\', \'\'' + nm + ')">Start free play</button></div></div>' +
       '<div class="gtw-actions"><button class="btn-ghost" onclick="GT7Bridge.closeChooser()">Cancel</button></div>');
@@ -342,7 +336,7 @@
       if(teams.some(function(t){ return t.name === tm; })) return;
       teams.push({ name: tm, tier: 5, sponsor: '', teamClass: classNames ? 'c' + Math.min(r.cls || 0, classNames.length - 1) : undefined });
     });
-    s.drivers = drivers; s.teams = teams; P.ui.set('dropped.' + A().curSeason, null);   // a replaced roster forgets who left it
+    s.drivers = drivers; s.teams = teams;
     var rs = A().getRaceSettings();
     if(classNames){ rs.seasonType = 'multiclass'; rs.classNames = classNames; A().saveRaceSettings(undefined, rs); }
     else if(rs.classNames){ delete rs.classNames; A().saveRaceSettings(undefined, rs); }
@@ -384,10 +378,9 @@
   };
 
   // The scanned flag belongs to one series of a season: a league season runs several series, each with its own grid and cars.
-  function scanKey(){ var g = root.GT7Career && root.GT7Career.gridScan ? root.GT7Career.gridScan() : {}; return 'scanned.' + A().curSeason + '|' + (g.code || ''); }
   function curMode(){
     var s = root.getSeason ? season() : null;
-    return s && s.drivers.length && setupStep() === 'done' ? 'race' : 'roster';
+    return s && s.drivers.length > 1 ? 'race' : 'roster';
   }
 
   // One race shows its order twice (Finish screen, then Race Result screen). A second capture
@@ -400,25 +393,26 @@
     if(meta && meta.screen === 'order'){
       // The Race Settings list only matters when the roster is empty or the series has no cars yet.
       // Otherwise it is ignored, so a retry or the next race never touches what is recorded.
-      var C = root.GT7Career, gm = curMode() === 'roster' ? 'roster' : (C && C.needsCars() ? 'cars' : null);
+      var C = root.GT7Career, gm = curMode() === 'roster' ? 'roster' : (C && C.needsCars() ? 'cars' : null);   // gm: what a staged scan is for
       merged.topAnchored = true;                 // the grid always starts at pole
       if(merged.missing && merged.missing.length){   // numbered rows with a hole: the list was scrolled past a slot
-        state.status = 'Grid number' + (merged.missing.length > 1 ? 's ' : ' ') + merged.missing.join(', ') + ' not seen yet. Scroll back over ' + (merged.missing.length > 1 ? 'them' : 'it') + ' and scan again. This capture was not used' + (scannedOrder() ? '; the earlier scanned grid is still the one in force.' : '.');
+        state.status = 'Grid number' + (merged.missing.length > 1 ? 's ' : ' ') + merged.missing.join(', ') + ' not seen yet. Scroll back over ' + (merged.missing.length > 1 ? 'them' : 'it') + ' and scan again. This capture was not used; the starting order for the race is unchanged.';
         render(); return;
       }
       var meKey = Core.driverKey(S.me());             // the gold player row is the one OCR garbles most
       if(meKey) merged.rows.forEach(function(r){ if(Core.similarity(r.key, meKey) >= 0.75){ r.name = S.me(); r.key = meKey; } });
       var gab = Core.applyRabbit(merged.rows, S.rabbitMode(), P.settings.get('rabbit_key', ''));
       if(gab.dropped) P.settings.set('rabbit_key', gab.dropped.key);
-      // the order the race really starts in; saved with the round so the Races page shows it
-      P.ui.set('pending_grid', { season: A().curSeason, at: Date.now(), names: gab.rows.map(function(r){ return r.name; }) });
+      // A scan of a grid that already has its cars is recorded as read, and a name nobody matches just joins. Only when joining would take the roster past
+      // MAX_FIELD (your own drivers on a preset, say) does it wait: map a name to a roster driver, or replace the roster with the scan.
+      if(!gm && overField(gab.rows)) gm = 'cars';
       if(!gm){
-        if(reconcileGrid(gab.rows) === false){ state.status = 'Scan not applied: the roster was left as it was.'; render(); return; }
-        if(C) C.noteCars(gab.rows, state.repull && Date.now() - state.repull.at < 600000 ? { icons: true, only: state.repull } : null);
+        var missed = reconcileGrid(gab.rows);
+        var scanOpt = state.repull && Date.now() - state.repull.at < 600000 ? { icons: true, only: state.repull } : null;
+        if(C){ C.noteCars(gab.rows, scanOpt); askWhichCopy(gab.rows, scanOpt, function(){ C.noteCars(gab.rows, scanOpt); }); }
         var pulled = state.repull; state.repull = null;
         persist(); refreshApp();
-        P.ui.set(scanKey(), true);
-        state.status = (pulled ? 'Icons re-pulled from this scan.' : 'Starting grid stored for the next race.') + (state.running ? ' Still watching for the finish.' : ''); render(); return;
+        state.status = (pulled ? 'Icons re-pulled from this scan.' : 'Scan recorded. The starting order for the race is unchanged.') + (state.running ? ' Still watching for the finish.' : '') + (missed.length ? ' ' + missedNote(missed) : ''); render(); return;
       }
       state.staged = { type: gm, rows: gab.rows.map(function(r){ return { pos: r.pos, name: r.name || (r.isMe ? S.me() : ''), nat: r.nat || '', car: r.car || '', icon: r.icon || '', isMe: !!r.isMe, raw: r.isMe ? cleanRaw(r.raw) : '' }; }), rabbit: gab.dropped ? gab.dropped.name : '', at: Date.now() };
       if(gm === 'roster'){ state.staged.classAsked = true; suggestClasses(true); }
@@ -521,21 +515,13 @@
     var out = {}; p.lines.forEach(function(l){ if(l.pos) out[l.idx] = l.pos; });
     return out;
   }
-  // Next race on the Races tab when the positions came from a scan.
-  // A soft gate: recording a race before the series' cars are scanned would reuse the last series' cars. It asks once and lets you carry on.
-  function gridGate(){
-    var C = root.GT7Career, se = C && C.active() && C.needsCars() ? C.curSeries() : null;
-    return !se || root.confirm('The grid for ' + se.name + ' has not been set yet, so the cars from the last series would stand. Record this race anyway?\n\nCancel, then use "Set up the grid" on Home.');
-  }
   // The one way a round gets recorded, whether simulated, typed or scanned: it stays on the round so its Race report is ready and the button reads Next race.
   function recordRound(r, pos, quiet){ A().selectedRound = r; root.saveRound(r, pos, { stay: true, quiet: !!quiet }); }
   function saveFromRaces(r){
-    if(!gridGate()) return;
     var p = state.proposal, pos = {};
     root.getSeason().drivers.forEach(function(d, i){ var el = $('pos_' + r + '_' + i), v = el ? parseInt(el.value, 10) : 0; if(v > 0) pos[i] = v; });
     var v = Core.validate({ positions: pos, fieldSize: root.getSeason().drivers.length, newEntrants: [], unplaceable: [], estimatedCount: 0, merge: false });
     if(!v.ok){ root.showToast('Fix the finishing positions first (each place once)', 'var(--amber)'); return; }
-    lockRealGrid(r);
     recordRound(r, pos);
     state.recorded = { cap: state.cap, at: Date.now(), label: 'round ' + (r + 1) };
     state.proposal = null; state.cap = null; state.pins = {}; render();
@@ -543,14 +529,12 @@
 
   function apply(){
     var p = state.proposal; if(!p || p.type !== 'race') return;
-    if(!gridGate()) return;
     recheck();
     if(!p.validation.ok){ root.showToast('Fix the highlighted problems first', 'var(--amber)'); return; }
     var pos = readPositions(), s = season();
     var cr = s.calendar[p.round];
     if((!cr.track || cr.auto) && p.venue){ cr.track = p.venue; delete cr.auto; }
     A().selectedRound = p.round;
-    lockRealGrid(p.round);
     recordRound(p.round, pos);
     state.recorded = { cap: state.cap, at: Date.now(), label: 'round ' + (p.round + 1) };
     state.done = { round: p.round + 1, venue: p.venue, top: p.lines.filter(function(l){ return pos[l.idx] > 0; }).sort(function(a, b){ return pos[a.idx] - pos[b.idx]; }).slice(0, 10).map(function(l){ return { pos: pos[l.idx], name: l.name, pts: ptsFor(pos[l.idx]), est: !!l.est }; }),
@@ -577,24 +561,6 @@
     w.startScan(only);
     state.status = 'Scanning. ' + (curMode() === 'roster' ? 'In the game open Race Settings, then Select from Garage (the screen that opens is titled Change Grid Order), and scroll the whole list. ' : 'Open Change Grid Order (the grid) or show the results screen, and scroll it from the top. ') + 'Press Done, review when you have been through it all.';
     render(); refreshApp();
-  }
-  // The last scanned starting order as roster indexes, or null: fresh (6 h), this season, at least 60% of the roster matched.
-  // Both the Races tab and the saved round read this, so what is shown is what is recorded.
-  function scannedOrder(){
-    var pg = P.ui.get('pending_grid', null), s = season();
-    if(!pg || pg.season !== A().curSeason || Date.now() - pg.at > 6 * 3600 * 1000 || !s || !s.drivers.length) return null;
-    var roster = s.drivers.map(function(d, i){ return { id: i, name: d.name, key: Core.driverKey(d.name) }; });
-    var m = Core.matchToRoster(pg.names.map(function(n, i){ return { pos: i + 1, name: n, key: Core.driverKey(n) }; }), roster);
-    if(m.matched.length < Math.ceil(roster.length * 0.6)) return null;
-    var order = m.matched.slice().sort(function(a, b){ return a.row.pos - b.row.pos; }).map(function(x){ return x.driver.id; });
-    roster.forEach(function(d){ if(order.indexOf(d.id) < 0) order.push(d.id); });
-    return order;
-  }
-  function lockRealGrid(r){
-    if(A().roundField(r, 'grid')) return;
-    var order = scannedOrder(); if(!order) return;
-    A().setRoundField(r, 'grid', order);
-    P.ui.remove('pending_grid');
   }
 
   function cleanRaw(t){ return Core.parseDriverText(t || '').display || ''; }
@@ -671,15 +637,30 @@
     if(st.type === 'roster'){
       var n = applyRoster(rows, st.classNames);
       if(n === false) return;
-      clearStaged(); P.ui.set(scanKey(), true);
+      clearStaged();
       root.showToast('Roster confirmed: ' + n + ' drivers. Check your inbox before race 1.');
-      if(setupStep() !== 'done'){ setSetup('done'); root.showPage('career'); }
+      root.showPage('career');
     }else{
-      if(reconcileGrid(rows) === false) return;
-      C.acceptCars(rows);
-      clearStaged(); P.ui.set(scanKey(), true); persist();
-      root.showToast('Cars recorded for the series');
+      if(overField(rows)){ root.showToast('This scan would take the roster past ' + MAX_FIELD + ' drivers. Map the extra names to roster drivers, or replace the roster with this scan.', 'var(--amber)'); return; }
+      var missed = reconcileGrid(rows);
+      C.acceptCars(rows); askWhichCopy(rows, null, function(){ C.acceptCars(rows); });
+      clearStaged(); persist();
+      root.showToast(missed.length ? missedNote(missed) : 'Cars recorded for the series', missed.length ? 'var(--amber)' : undefined);
     }
+    render(); refreshApp();
+  }
+  // The scan becomes the roster: drivers it did not read leave this season (their garage and history stay with the career), the scan's names join.
+  // Only a full scan may do it, and a season with results asks first (the roster change clears the scores, see applyRoster).
+  function replaceRosterWithScan(){
+    var st = state.staged, C = root.GT7Career; if(!st || st.type !== 'cars') return;
+    var rows = stagedRows();
+    if(!fullScan(rows)){ root.showToast('Only a full scan can replace the roster. Scan the whole list again.', 'var(--amber)'); return; }
+    if(U.doneRounds(season()).length && !root.confirm('Replace the roster with this scan? Drivers it did not read leave the season, and the results recorded so far are cleared.')) return;
+    var n = applyRoster(rows, null, false);
+    if(n === false) return;
+    C.acceptCars(rows); askWhichCopy(rows, null, function(){ C.acceptCars(rows); });
+    clearStaged(); persist();
+    root.showToast('Roster replaced: ' + n + ' drivers.');
     render(); refreshApp();
   }
   // A cars-only grid scan with nothing to decide (every driver is on the roster, every one has a car, you are found) is recorded as it is read,
@@ -690,8 +671,8 @@
     var ok = rows.length >= 2 && rows.every(function(r){ return r.car && !(C.unmatched([r]).length); }) && hasMeRow(rows) &&
       s.drivers.every(function(d){ return rows.some(function(r){ return Core.findDriver([d], r.name, 0.8) === 0; }); });
     if(!ok) return false;
-    C.acceptCars(rows);
-    clearStaged(); P.ui.set(scanKey(), true); persist();
+    C.acceptCars(rows); askWhichCopy(rows, null, function(){ C.acceptCars(rows); });
+    clearStaged(); persist();
     state.status = 'Grid captured (' + rows.length + '). Cars recorded for the series.' + (state.running ? ' Still watching for the finish.' : '');
     root.showToast('Cars recorded for the series'); render(); refreshApp();
     return true;
@@ -709,34 +690,42 @@
     state.status = 'Round ' + d.round + ' cleared. Scan its results again.'; render();
   }
 
-  // A Race Settings scan is the grid: the roster becomes exactly the scanned drivers. A name nobody matches joins (a dropped driver
-  // returns with the results saved when they left); a driver the scan lacks leaves and stops scoring. The player always stays.
+  // A GT7 field never holds more than this many cars, so neither does a roster.
+  var MAX_FIELD = 20;
+  // A cars scan row that no roster driver matches: the ones a misread, or a field of your own, would add.
+  function strangers(rows){ var s = season(); return rows.filter(function(r){ return r.name && r.name.trim() && !r.isMe && Core.findDriver(s.drivers, r.name, 0.8) < 0; }); }
+  // A full scan: it read as many drivers as the roster holds (or the full 20), you among them, so it can stand for the whole field.
+  function fullScan(rows){
+    var named = rows.filter(function(r){ return r.name && r.name.trim(); }), s = season();
+    return hasMeRow(named) && named.length >= Math.min(MAX_FIELD, Math.max(2, s.drivers.length));
+  }
+  // The roster the scan would leave: today's drivers plus the scan's strangers. Over MAX_FIELD, the scan cannot simply be added.
+  function overField(rows){ return season().drivers.length + strangers(rows).length > MAX_FIELD; }
+  // A stranger on the grid scan is the same person as a roster driver (a misread): the row takes the roster driver's name and keeps the car and picture read.
+  function mapStaged(i, idx){
+    var st = state.staged, d = season().drivers[parseInt(idx, 10)]; if(!st || !d || idx === '') return;
+    readStagedDom();
+    st.rows[i].raw = st.rows[i].raw || st.rows[i].name; st.rows[i].name = d.name;
+    P.ui.set('staged_grid', st); render();
+  }
+  // A Race Settings scan only ever ADDS: a name nobody on the roster matches joins (a placeholder seat takes it), and everyone already on the
+  // roster stays, with their results, garage and team, whether or not this scan saw them. A half-read scan therefore can't cost anyone their
+  // place; who leaves a field is decided by promotion (endSeason / carryRoster) or by hand in Career > Edit, never as a side effect of reading.
+  // Returns the names of the roster drivers this scan did not include, so the caller can say so.
   function reconcileGrid(rows){
-    var s = season(), me = A().playerDriverIdx, L = root.GT7License, key = 'dropped.' + A().curSeason, rounds = s.calendar.length;
+    var s = season(), me = A().playerDriverIdx, L = root.GT7License;
     var named = rows.filter(function(r){ return r.name && !r.isMe; });
-    if(!named.length) return true;   // an empty read never empties the roster
-    if(root.GT7Career.free()){ named.forEach(function(r){ if(Core.findDriver(s.drivers, r.name, 0.8) < 0) addDriver(r); }); return true; }   // a free-play season holds every series' drivers: a scan only adds
-    function absent(){ return s.drivers.filter(function(d, i){ return i !== me && !named.some(function(r){ return Core.findDriver([d], r.name, 0.8) === 0; }); }); }
-    var leaving = absent().filter(function(d){ return !(L && L.isPlaceholder(d.name)); });
-    if(leaving.length && !root.confirm('This scan does not include ' + leaving.map(function(d){ return d.name; }).join(', ') + '. They leave the grid and stop scoring (scan them again to bring them back with their results). Continue?')) return false;
-    var stash = P.ui.get(key, null) || [];
-    named.forEach(function(r){
-      if(Core.findDriver(s.drivers, r.name, 0.8) >= 0) return;
-      var k = Core.findDriver(stash, r.name, 0.8);
-      if(k < 0) return addDriver(r);
-      var e = stash.splice(k, 1)[0];
-      s.drivers.push({ name: e.name, team: e.team, scores: e.scores.concat(Array(Math.max(0, rounds - e.scores.length)).fill(0)), positions: e.positions, start: e.start });
-      if(e.teamRow && !s.teams.some(function(t){ return t.name === e.team; })) s.teams.push(e.teamRow);
-    });
-    var gone = absent();
-    gone.forEach(function(d){
-      if(!(L && L.isPlaceholder(d.name))) stash.push({ name: d.name, team: d.team, scores: d.scores, positions: d.positions || [], start: d.start || 0, teamRow: s.teams.filter(function(t){ return t.name === d.team; })[0] || null });
-    });
-    s.drivers = s.drivers.filter(function(d){ return gone.indexOf(d) < 0; });
-    s.teams = s.teams.filter(function(t){ return s.drivers.some(function(d){ return d.team === t.name; }); });
-    P.ui.set(key, stash);
-    if(gone.length){ persist(); root.autoDetectPlayer(); }
-    return true;
+    if(!named.length) return [];   // an empty read says nothing about anyone
+    named.forEach(function(r){ if(Core.findDriver(s.drivers, r.name, 0.8) < 0) addDriver(r); });
+    return s.drivers.filter(function(d, i){
+      return i !== me && !(L && L.isPlaceholder(d.name)) && !named.some(function(r){ return Core.findDriver([d], r.name, 0.8) === 0; });
+    }).map(function(d){ return d.name; });
+  }
+  // The line that tells the player a scan skipped part of the roster (nothing was removed).
+  function missedNote(missed){
+    if(!missed.length) return '';
+    var list = missed.length > 4 ? missed.slice(0, 4).join(', ') + ' and ' + (missed.length - 4) + ' more' : missed.join(', ');
+    return 'This scan did not include ' + list + '. They stay on the roster; scan again if the list was cut short.';
   }
 
   // New entrant handling: add to roster, or map onto a roster driver (typo / rename)
@@ -793,21 +782,6 @@
     return 'drivers ' + rows.filter(function(r){ return r.name; }).length + ' · car names ' + rows.filter(function(r){ return r.car; }).length +
       ' · car icons ' + t.saved + (t.error ? ' (could not save: ' + t.error + ')' : '');
   }
-  // TEMPORARY test readout (remove with the gtw-test elements once the watcher is trusted): what the watcher believes, for reading back.
-  function pendingText(){
-    var pg = P.ui.get('pending_grid', null);
-    if(!pg) return 'pending grid none';
-    var me = Core.driverKey(S.me()), i = -1;
-    (pg.names || []).forEach(function(n, k){ if(i < 0 && me && Core.similarity(Core.driverKey(n), me) >= 0.75) i = k; });
-    return 'pending grid ' + (pg.names || []).length + ' rows, ' + Math.round((Date.now() - pg.at) / 60000) + 'm old, you P' + (i >= 0 ? i + 1 : '?') + (scannedOrder() ? ', in force' : ', not in force');
-  }
-  function testText(){
-    var w = state.watcher, t = w && w.stats ? w.stats() : null;
-    if(!t) return '[TEST] watcher not created yet';
-    var l = t.last;
-    return '[TEST] watching ' + (t.running ? 'YES' : 'NO') + ' · scanning ' + (t.scanning ? 'yes' : 'no') + ' · capture open ' + (t.active ? 'yes (' + t.kind + ')' : 'no') + ' · only ' + (t.only || 'any') + ' · hold ' + (t.hold ? 'yes' : 'no') + ' · ticks ' + t.ticks + ' · ' + pendingText() +
-      ' · last capture ' + (l ? l.kind + ', ' + l.rows + ' rows, ' + l.reason + ', ' + Math.round((Date.now() - l.at) / 1000) + 's ago' : 'none');
-  }
   function diagText(){
     var d = state.diag; if(!d) return '';
     return 'Capture ' + d.video + ' · frames in ' + d.framesIn + (d.frameAgeMs != null ? ' (last ' + Math.round(d.frameAgeMs / 1000) + 's ago)' : '') +
@@ -860,7 +834,7 @@
     var h = '<div class="card gtw-card" style="margin-bottom:12px"><div class="gtw-row"><b>Watcher</b> ' +
       '<button class="btn-ghost gtw-wtoggle" onclick="GT7Bridge.toggle()">' + (state.running ? 'Stop watching' : 'Start watching') + '</button> ' +
       scanBtn('btn-ghost', null, 'Scan grid / post-race scan') + ' ' +
-      '<span class="gtw-status">' + esc(state.status) + '</span></div><div class="gtw-dim gtw-test" style="font-size:11px">' + esc(testText()) + '</div>';
+      '<span class="gtw-status">' + esc(state.status) + '</span></div>';
     var gs = root.GT7Career && root.GT7Career.gridScan ? root.GT7Career.gridScan() : null;
     if(state.staged && state.staged.type === 'cars') h += '<div class="gtw-dim" style="color:var(--amber)">The grid scan has something to check (a car or a driver was not matched). <a href="#" onclick="showPage(\'standings\'); return false">Review it on Standings</a>.</div>';
     else if(gs && gs.of && gs.have < gs.of) h += '<div class="gtw-dim">The grid below is waiting on a scan. In the game open Race Settings, Select from Garage (Change Grid Order), press <b>Scan grid / post-race scan</b>, scroll the whole list, then <b>Done, review</b>.</div>';
@@ -890,11 +864,27 @@
     root.showToast('The next race is the final one');
   }
   // Free play's last series is in: start another, race it again, or close the career out.
+  // A multi-class series of a seasonal league (IMSA, WEC, Super GT) that has just finished: race it again in another class or team, or move on.
+  function reenterHtml(s){
+    var C = root.GT7Career, se = C && C.active() && C.league() && C.curSeries(); if(!se || !C.canReenter(se.code) || C.seriesRounds(se.code).some(function(r){ return !U.roundDone(s, r); }) || A().model.isOver(A().curSeason)) return '';
+    var classes = seriesClasses(se), teams = []; (se.grid || []).forEach(function(g){ if(teams.indexOf(g.team) < 0) teams.push(g.team); });
+    return '<div class="card gtw-card"><div class="card-title">' + esc(se.name) + ' complete</div><div class="gtw-dim">You can race it again with another ' + (classes.length > 1 ? 'class and/or ' : '') + 'team, or carry on.</div>' +
+      '<div class="gtw-row">' + (classes.length > 1 ? '<label>Class <select id="gtw-re-cls">' + classes.map(function(k){ return '<option>' + esc(k) + '</option>'; }).join('') + '</select></label> ' : '') +
+      '<label>Team <select id="gtw-re-team">' + teams.map(function(t){ return '<option>' + esc(t) + '</option>'; }).join('') + '</select></label> ' +
+      '<button class="btn" onclick="GT7Bridge.reenter()">Race it again</button> <button class="btn-ghost" onclick="GT7Bridge.finishSeason()">Finish the season</button></div></div>';
+  }
+  function reenter(){
+    var C = root.GT7Career, se = C && C.curSeries(), cls = $('gtw-re-cls'), tm = $('gtw-re-team'); if(!se || !C.reenterSeries(se.code)) return;
+    var rows = (se.grid || []).filter(function(g){ return !cls || !cls.value || g.cls === cls.value; });
+    var seat = -1; rows.forEach(function(g, i){ if(tm && g.team === tm.value) seat = i; });
+    seriesRoster(se, cls && cls.value || null, seat < 0 ? null : seat);
+    root.showToast('Back in ' + se.name + '. Scan to confirm the cars.'); render(); refreshApp();
+  }
   function seriesDoneHtml(s){
     var C = root.GT7Career, now = C && C.free() && C.freeNow(A().curSeason);
     if(!now || !U.allRaced(s) || W().isOver()) return '';
-    return '<div class="card gtw-card"><div class="card-title">' + esc(C.seriesByCode(now.code).name) + ' complete</div><div class="gtw-dim">All ' + C.seriesRounds(now.code).length + ' races are in. Start another series, race this one again, or close the career out.</div>' +
-      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.openSeriesDialog()">Start another series</button> <button class="btn-ghost" onclick="GT7Bridge.repeatSeries()">Race it again</button> <button class="btn-ghost" onclick="GT7Bridge.endSeason()">End career</button></div></div>';
+    return '<div class="card gtw-card"><div class="card-title">' + esc(C.seriesByCode(now.code).name) + ' complete</div><div class="gtw-dim">All ' + C.seriesRounds(now.code).length + ' races are in. Start another series, or close the career out.</div>' +
+      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.openSeriesDialog()">Start another series</button> <button class="btn-ghost" onclick="GT7Bridge.endSeason()">End career</button></div></div>';
   }
   // You are found by your in-game name; nothing to confirm. Only when no row reads as you does the grid ask which one is yours.
   function hasMeRow(rows){
@@ -918,10 +908,14 @@
       '<table class="gtw-table"><thead><tr><th>#</th><th>Driver</th><th>Car</th>' + (st.classNames ? '<th>Class</th>' : '') + '<th></th></tr></thead><tbody>';
     st.rows.forEach(function(r, i){
       var sel = st.classNames ? '<td><select id="gtw-scls-' + i + '">' + st.classNames.map(function(n, j){ return '<option value="' + j + '"' + ((r.cls || 0) === j ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></td>' : '';
-      h += '<tr><td>' + r.pos + '</td><td><input id="gtw-snm-' + i + '" value="' + esc(r.name) + '"></td><td><input id="gtw-scar-' + i + '" list="gtw-carlist" value="' + esc(r.car) + '" size="34"></td>' + sel + '<td><button class="btn-ghost" title="Remove this row" onclick="GT7Bridge.removeStaged(' + i + ')">&times;</button></td></tr>';
+      var stranger = st.type === 'cars' && !r.isMe && r.name && r.name.trim() && Core.findDriver(season().drivers, r.name, 0.8) < 0,
+        mapSel = stranger ? '<br><select onchange="GT7Bridge.mapStaged(' + i + ', this.value)"><option value="">Not on the roster: same as…</option>' + season().drivers.map(function(d, di){ return '<option value="' + di + '">' + esc(d.name) + '</option>'; }).join('') + '</select>' : '';
+      h += '<tr><td>' + r.pos + '</td><td><input id="gtw-snm-' + i + '" value="' + esc(r.name) + '">' + mapSel + '</td><td><input id="gtw-scar-' + i + '" list="gtw-carlist" value="' + esc(r.car) + '" size="34"></td>' + sel + '<td><button class="btn-ghost" title="Remove this row" onclick="GT7Bridge.removeStaged(' + i + ')">&times;</button></td></tr>';
     });
     return h + '</tbody></table><datalist id="gtw-carlist">' + (root.GT7Data ? root.GT7Data.cars.map(function(c){ return '<option value="' + esc(c.name) + '">'; }).join('') : '') + '</datalist>' +
-      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.applyStaged()">' + (st.type === 'roster' ? 'Confirm the grid' : 'Save cars') + '</button> <button class="btn-ghost" onclick="GT7Bridge.addStaged()">Add a driver</button></div></div>';
+      (st.type === 'cars' && overField(st.rows) ? '<div class="gtw-warn">This scan has ' + strangers(st.rows).length + ' name' + (strangers(st.rows).length === 1 ? '' : 's') + ' that are not on the roster, and the roster would pass ' + MAX_FIELD + ' drivers. Map each to a roster driver, or replace the roster with this scan.</div>' : '') +
+      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.applyStaged()">' + (st.type === 'roster' ? 'Confirm the grid' : 'Save cars') + '</button> <button class="btn-ghost" onclick="GT7Bridge.addStaged()">Add a driver</button>' +
+      (st.type === 'cars' ? ' <button class="btn-ghost" ' + (fullScan(st.rows) ? '' : 'disabled title="Only a scan of the whole list can replace the roster"') + ' onclick="GT7Bridge.replaceRosterWithScan()">Replace the roster with this scan</button>' : '') + '</div></div>';
   }
 
   function doneHtml(){
@@ -957,7 +951,7 @@
     }
     if(me == null || !s.drivers[me]) return '<div class="card gtw-card"><div class="card-title">Who are you?</div><div class="gtw-dim">' + (S.me() ? 'Your in-game name (<b>' + esc(S.me()) + '</b>) is not on the roster.' : 'Your in-game name is not set.') + ' Change it in Settings, or pick a driver under Edit (Careers tab) Career.</div></div>';
     var d = s.drivers[me], pos = d.positions || [], done = [];
-    var sd = seriesDoneHtml(s);
+    var sd = seriesDoneHtml(s) + reenterHtml(s);
     for(var r = 0; r < s.calendar.length; r++) if(U.roundDone(s, r)) done.push(r);
     var fin = done.map(function(r){ return { r: r, p: pos[r] || 0 }; });
         var pts = root.getDriverTotal(d);
@@ -967,14 +961,14 @@
     var nx = root.GT7Career ? root.GT7Career.nextInfo() : null;
     return sd + '<div class="card gtw-card"><div class="gth-hero"><div>' +
       (nx ? (nx.l0 && nx.l0 !== nx.l1 ? '<div class="gth-sub">' + nx.l0 + '</div>' : '') + '<div class="gth-sub">' + nx.l1 + '</div><div class="gth-race">' + nx.l2 + '</div>' +
-        (nx.rules.length || nx.wx ? '<div class="gth-sub">' + nx.rules.concat(nx.wx ? ['weather ' + esc(nx.wx)] : []).join(' \u00b7 ') + '</div>' : '') +
+        (nx.rules.length ? '<div class="gth-sub">' + nx.rules.join(' \u00b7 ') + '</div>' : '') +
         (nx.fit ? '<div class="gth-fit" style="margin-top:6px;font-size:13px">' + nx.fit + '</div>' : '')
         : '<div class="gth-sub">' + esc(seriesLine(s)) + '</div>') +
       '<div class="gth-name">' + esc(d.name) + '</div>' +
       (d.team && d.team !== d.name ? '<div class="gth-sub">' + esc(d.team) + '</div>' : '') +
       (nx ? '' : '<div class="gth-sub">' + (done.length ? done.length + (done.length === 1 ? ' round' : ' rounds') + ' raced' : 'Season not started') + '</div>') + '</div>' +
       '<div style="text-align:right"><div class="gth-big">P' + rank + '</div><div class="gth-sub">' + pts + ' pts' + (rank > 1 ? ' \u00b7 ' + (lead - pts) + ' behind the leader' : ' \u00b7 leading') + '</div></div></div>' +
-      (done.length ? '' : '<div class="gtw-dim" style="margin-top:12px"><b>Pre-season.</b> The roster is set. Read your inbox, check the Standings page, then scan the Race Settings list (Race Settings, Select from Garage) before race 1 so its start order is recorded. Finish the race and scroll the results screen to record round 1.</div>') +
+      (done.length ? '' : '<div class="gtw-dim" style="margin-top:12px"><b>Pre-season.</b> The roster is set. Read your inbox, check the Standings page, then scan your grid (Race Settings --> Select from Garage) before race 1 so its start order is recorded. Once you\'re done on this tab, click Go Race! to get into the action.</div>') +
       (root.GT7Career ? root.GT7Career.pastSeasonsHtml() : '') + '</div>';
   }
   // Performance popup: the career's record at a glance.
@@ -1001,27 +995,22 @@
     root.scrollTo(0, 0);
   }
   function gridChip(home){
-    var s = season(); if(!s || s.drivers.length < 2) return '';
-    var on = scanning(), g = root.GT7Career.gridScan(), scanned = g.have > 0 ? g.have >= g.of : !!P.ui.get(scanKey(), null),
+    if(!season()) return '';
+    var on = scanning(), g = root.GT7Career.gridScan(), scanned = g.have > 0 && g.have >= g.of,   // scanned only when every driver has a scan record: none yet, or a partial scan, still asks
       go = home ? 'GT7Bridge.toGrid()' : state.staged ? 'showPage(\'standings\')' : 'GT7Bridge.scan(\'order\')',
       tip = home ? (scanned ? 'Scanned. Open Standings to review or rescan the grid' : 'Open Standings to scan, review or rescan the grid') : on ? 'Finish this scan and review what was read' : state.staged ? 'The scan is read; check it and confirm on Standings' : 'In the game open Race Settings, Select from Garage, press this, scroll the whole list, then press Done',
       label = on ? '<b style="color:var(--amber)">' + (home ? 'Scanning' : 'Done') + '</b>' : state.staged ? '<b style="color:var(--amber)">Review the scan</b>' :
-        'Grid: ' + (scanned ? '<b style="color:var(--green)">Scanned</b>' : g.have ? '<b style="color:var(--amber)">' + g.have + '/' + g.of + ' scanned</b>' : '<b style="color:var(--amber)">Scan grid</b>');
+        'Grid: ' + (scanned ? '<b style="color:var(--green)">Scanned</b>' : '<b style="color:var(--amber)">Scan grid</b>');
     return '<a href="#" class="gtw-chip" onclick="' + go + '; return false;" title="' + tip + '">' + label + '</a>';
   }
-  function setupBlurb(){
-    var st = setupStep();
-    if(st === 'watcher') return '<div class="card gtw-card gtw-blurb"><div class="card-title">New career · step 1 of 2</div><div class="gtw-dim">Set up the watcher: pick your PS Remote Play window in Settings.</div><div class="gtw-actions"><button class="btn" onclick="showPage(\'settings\')">Set up the watcher</button></div></div>';
-    if(st === 'roster') return '<div class="card gtw-card gtw-blurb"><div class="card-title">' + 'New career · step 2 of 2' + '</div><div class="gtw-dim">Establish the grid: the Standings tab reads the field from the game\'s Race Settings, Select from Garage screen (it opens with the title Change Grid Order).</div><div class="gtw-actions"><button class="btn" onclick="showPage(\'standings\')">Establish the grid</button></div></div>';
-    return '<div class="gtw-row">' + watcherChip() + gridChip(true) + '</div>';
-  }
+  function chipsHtml(){ return '<div class="gtw-row">' + watcherChip() + gridChip(true) + '</div>'; }
   // Under the toggle: which series of the league and which race of it is next.
   // One line builder for both scheduling modes; calendar mode only adds the event's date to the first line. A license or Historic season is one series, so its "series 1/1" is dropped.
   function evLine(name, date, counts){
     var w = root.GT7Career.where(name); if(!w) return '';
     return (date ? esc(date) + ' \u00b7 ' : '') + (w.one ? '' : 'series ' + w.series + '/' + w.ofSeries + ' \u00b7 ') + esc(w.seriesName) +
       (counts ? ' \u00b7 ' + w.ofRaces + (w.ofRaces === 1 ? ' race' : ' races') + ' \u00b7 ' + A().DATA.seasons[name].drivers.length + ' drivers' : '') + '<br>' +
-      (w.track ? 'race ' + w.race + '/' + w.ofRaces + ' \u00b7 ' + esc(w.track) + (w.len ? ' (' + w.len + ')' : '') : 'series complete, ready to close out');
+      (w.track ? 'race ' + w.race + '/' + w.ofRaces + ' \u00b7 ' + esc(w.track) + (w.len ? ' (' + w.len + ')' : '') : root.GT7Career.endLine(name));
   }
   // Tier colors from the career sheet's license key (T5 grey, T4 green, T3 yellow, T2 blue, T1 red, Super purple).
   var TIER_COL = { T5: '#999999', T4: '#93c47d', T3: '#f6b26b', T2: '#6d9eeb', T1: '#e06666', SUP: '#8e7cc3', HIST: '#b45f06' };
@@ -1029,8 +1018,9 @@
   function tierChip(id, label){ return '<span class="gtw-tier" style="--tier:' + tierCol(id) + '">' + esc(label || id) + '</span>'; }
   // Home: what to race next. League and license are two tracks of one career; the player picks, the app suggests.
   function licTier(p){
-    if(!p || !p.f.license) return '';
-    var l = root.GT7Career.leagueOf(p.f.license);
+    var name = p && (p.f.side === 'license' ? p.f.cur : p.f.license);   // the license on screen when the toggle is on License; a running one only for the plan's own pick
+    if(!name) return '';
+    var l = root.GT7Career.leagueOf(name);
     return l && l.tier || '';
   }
   // The Home banner: one row of tiles. The toggle picks league or license and themes the whole app; inbox, garage and funds
@@ -1044,10 +1034,11 @@
   // tier: for the license panel, which tier to show (an email's button names its own); without one every open tier is listed.
   function togglePop(name, tier){
     var same = state.pop === name && (name !== 'license' || (state.licTier || '') === (tier || ''));
+    if(!same && name === 'inbox' && root.showLiveInbox) root.showLiveInbox();   // opening the inbox shows the inbox, not the archive that was up when it was last closed
     state.pop = same ? '' : name; state.licTier = tier || ''; renderHome();
   }
   // Opens a Home section (never closes it), for links from other pages.
-  function openPop(name){ state.pop = name; state.licTier = ''; renderHome(); }
+  function openPop(name){ if(name === 'inbox' && state.pop !== 'inbox' && root.showLiveInbox) root.showLiveInbox(); state.pop = name; state.licTier = ''; renderHome(); }
   // The category switch: League, License, Historic, with the next event of the one in view under it. Shared by the Home banner and the Races and
   // Standings box. The lit button is the category of the season on screen; every button is the same handler (pick) whatever the category's state.
   // In calendar mode the buttons only change what is in view; the line under them names the scheduled event and its date.
@@ -1081,11 +1072,6 @@
     var C = root.GT7Career, c = p && C.cat(p.eff), scan = !!(C && C.active() && C.needsCars()),
       tip = (c ? 'Starts the next ' + c.event.toLowerCase() : '') + (scan ? (c ? '. ' : '') + 'This series has no scanned grid yet' : '');
     return '<button class="btn gtw-go" onclick="GT7Bridge.goRace()"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>Go Race!</button>';
-  }
-  // The End season button's hint: what is still unscored (ending early drops the unraced rounds).
-  function endHint(){
-    var s = season(), left = s ? s.calendar.filter(function(_, r){ return !U.roundDone(s, r); }).length : 0;
-    return left ? ' title="' + left + (left === 1 ? ' round is' : ' rounds are') + ' not scored yet. Ending now drops ' + (left === 1 ? 'it' : 'them') + '"' : ' title="Every round is scored"';
   }
   function panelHtml(p){
     var C = root.GT7Career, k = state.pop, h = '';
@@ -1122,7 +1108,7 @@
       (p ? '' : ' <button class="btn-ghost" onclick="GT7Bridge.openSeriesDialog()">Start another series</button>') +
       (!p && nextRound(s) >= 0 && W().planned() > done + 1 ? ' <button class="btn-ghost" onclick="GT7Bridge.makeFinal()">Make the next race the final one</button>' : ''), true);
     h += '<div class="pill-row">' + codes.map(function(c){
-      var se = C.seriesByCode(c); return '<button class="pill' + (c === shown ? ' active' : '') + '" onclick="GT7Bridge.pickRaceSeries(\'' + esc(c) + '\')">' + esc(se ? se.name : c) + '</button>';
+      var se = C.seriesByCode(c); return '<button class="pill' + (c === shown ? ' active' : '') + '" onclick="GT7Bridge.pickRaceSeries(\'' + esc(c) + '\')">' + esc(se ? se.short || se.name : c) + '</button>';
     }).join('') + '</div>';
     return h;
   }
@@ -1149,16 +1135,106 @@
       n = id ? C.presetRaces(id) : now ? C.seriesRounds(now.code).length : 0;
     return '<div class="gtw-dim" style="margin-bottom:12px">Pick a Historic grid to pre-fill the roster, names, countries, calendar and race lengths, or start blank and let the scan fill the field. Nothing is gated or invited.</div>' +
       '<div class="gtw-row"><label>Preset <select id="gtw-sr" style="max-width:100%" onchange="GT7Bridge.fillSeats(\'gtw-sr\')"><option value="">No preset</option>' + C.histGrids().filter(function(g){ return C.histUnlocked(g.id); }).map(function(g){
-        return '<option value="' + g.id + '"' + (g.id === id ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join('') + '</select></label> ' +
+        return '<option value="' + g.id + '"' + (g.id === id ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join('') + savedOptionsHtml() + '</select></label> ' +
       '<span id="gtw-sr-seatbox">' + (c ? seatSelectHtml(c, 'gtw-sr-seat', C.presetSeat(A().curSeason)) : '') + '</span> ' +
-      '<label>Races <input id="gtw-sr-n" type="number" min="1" max="' + MAX_SERIES + '" style="width:56px" value="' + (n || 6) + '"' + (id ? ' readonly' : '') + '></label></div>' +
-      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.startSeriesFrom()">Start</button> <button class="btn-ghost" onclick="GT7Bridge.closeSeries()">Cancel</button></div>';
+      '<span id="gtw-sr-racebox">' + racesFieldHtml(id, n || 6) + '</span>' +
+      '<span id="gtw-sr-samebox">' + (id ? '' : sameDriversHtml(now)) + '</span></div>' +
+      '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.startSeriesFrom()">Start</button> <button class="btn-ghost" onclick="GT7Bridge.closeSeries()">Cancel</button></div>' +
+      '<div id="gtw-sr-presets">' + presetToolsHtml() + '</div>';
+  }
+  // ── Saved presets ────────────────────────────────────────────────────────
+  // The player's own presets (presets.js): a roster, and optionally the circuits, kept on this machine and shared by every career. A saved preset is
+  // chosen in the same list as the Historic grids (its value is "p:" and its id); it fills the roster like a grid does, with no seat and no gates.
+  var SAVED = 'p:';
+  function savedList(){ return root.GT7Presets ? root.GT7Presets.list() : []; }
+  function savedOptionsHtml(){
+    var l = savedList();
+    return l.length ? '<optgroup label="Your saved presets">' + l.map(function(p){
+      return '<option value="' + SAVED + esc(p.id) + '">' + esc(p.name) + ' (' + p.drivers.length + ' drivers' + (p.circuits ? ', ' + p.circuits.length + ' circuits' : '') + ')</option>'; }).join('') + '</optgroup>' : '';
+  }
+  function presetToolsHtml(){
+    var s = season(), can = s && s.drivers.length > 0, sel = ($('gtw-sr') || {}).value || '', held = sel.indexOf(SAVED) === 0;
+    return '<div class="gtw-dim" style="margin:14px 0 6px">Presets work in every career. Export presets saves them to a file you can keep or share.</div><div class="gtw-actions">' +
+      (can ? '<button class="btn-ghost" onclick="GT7Bridge.savePreset()" title="Keep this season\'s drivers as a preset">Save this roster as a preset</button> ' : '') +
+      (held ? '<button class="btn-ghost" onclick="GT7Bridge.deletePreset()">Delete this preset</button> ' : '') +
+      (savedList().length ? '<button class="btn-ghost" onclick="GT7Bridge.exportPresets()">Export presets</button> ' : '') +
+      '<button class="btn-ghost" onclick="GT7Bridge.importPresets()">Import presets</button></div>';
+  }
+  function savedOf(v){ return v && v.indexOf(SAVED) === 0 && root.GT7Presets ? root.GT7Presets.get(v.slice(SAVED.length)) : null; }
+  // A saved preset is a blank series that arrives with its drivers (and its circuits, when it kept them). Its drivers differ from the season's, so with a
+  // season already under way it is a new season unless "Same drivers" is ticked; the roster is applied to whichever season the series lands in.
+  function startFromSaved(p, races, same){
+    var C = root.GT7Career, s = season(), has = !!(C && C.free() && C.freeSeries(A().curSeason).length), n;
+    if(!C || !C.free() || !s) return false;
+    if(has && same === false){ if(!newSeason(true)) return false; }
+    n = p.circuits ? p.circuits.length : races;
+    if(!beginSeries('', null, n)) return false;
+    s = season();
+    var me = C.player().name, rows = p.drivers.map(function(d){ return { name: d.name, nat: d.nat || '', car: '', team: d.team || d.name }; });
+    if(me) rows.push({ name: me, nat: C.player().nat || '', car: '', team: me });   // the player is on the grid like any driver; "keep" leaves a roster they already sit in as it is
+    if(applyRoster(rows, null, true) === false) return false;
+    if(p.circuits){
+      var cal = s.calendar, first = cal.length - p.circuits.length;
+      p.circuits.forEach(function(c, i){ var r = cal[first + i]; if(!r) return; r.track = c.track; delete r.auto; delete r.laps; delete r.minutes; if(c.laps) r.laps = c.laps; else if(c.minutes) r.minutes = c.minutes; });
+      persist(); render(); refreshApp();
+    }
+    return true;
+  }
+  // Keep the roster on screen as a preset: its drivers with team and country, and the circuits too when the player says so.
+  function savePreset(){
+    var s = season(), C = root.GT7Career, P = root.GT7Presets; if(!s || !P || !s.drivers.length) return;
+    var name = root.prompt('Name this preset', ((C.freeNow(A().curSeason) || {}).name || A().curSeason) + '');
+    if(name == null || !String(name).trim()) return;
+    var withCircuits = s.calendar.some(function(r){ return r.track; }) && root.confirm('Keep the circuits and race lengths too?\n\nOK: drivers and circuits. Cancel: drivers only.');
+    var me = C.player().name;
+    var drivers = s.drivers.filter(function(d){ return Core.driverKey(d.name) !== Core.driverKey(me); }).map(function(d){ return { name: d.name, team: d.team === d.name ? '' : d.team, nat: C.natOf(d.name) }; });
+    var circuits = withCircuits ? s.calendar.filter(function(r){ return r.track; }).map(function(r){ return { track: r.track, laps: r.laps, minutes: r.minutes }; }) : null;
+    var p = P.save(name, drivers, circuits);
+    if(!p){ root.showToast('A preset needs a name and at least one other driver', 'var(--amber)'); return; }
+    root.showToast('Saved "' + p.name + '" on this computer');
+    openSeriesDialog();
+  }
+  function deletePreset(){
+    var p = savedOf(($('gtw-sr') || {}).value); if(!p) return;
+    if(!root.confirm('Delete the preset "' + p.name + '"? This cannot be undone.')) return;
+    root.GT7Presets.remove(p.id); openSeriesDialog();
+  }
+  function exportPresets(){
+    var a = root.document.createElement('a');
+    a.href = root.URL.createObjectURL(new root.Blob([root.GT7Presets.exportFile()], { type: 'application/json' }));
+    a.download = 'gt_tracker_presets.json'; a.click(); root.URL.revokeObjectURL(a.href);
+  }
+  function importPresets(){
+    var inp = root.document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function(){
+      var f = inp.files && inp.files[0], rd; if(!f) return;
+      rd = new root.FileReader();
+      rd.onload = function(){
+        try{
+          var r = root.GT7Presets.merge(root.GT7Presets.parseFile(String(rd.result)), function(nm){ return root.confirm('You already have a preset called "' + nm + '". Replace it with the one in the file?'); });
+          root.showToast(r.added + ' added, ' + r.replaced + ' replaced'); openSeriesDialog();
+        }catch(e){ root.alert(e.message); }
+      };
+      rd.readAsText(f);
+    };
+    inp.click();
+  }
+  function refreshPresetBox(){ var b = $('gtw-sr-presets'); if(b) b.innerHTML = presetToolsHtml(); }
+  // A preset runs its own race count, so it is only printed; a blank series takes a number. A blank series after another one asks whether the drivers stay.
+  function racesFieldHtml(id, n){
+    return id ? '<span class="gtw-dim">' + n + ' races</span>' : '<label>Races <input id="gtw-sr-n" type="number" min="1" max="' + MAX_SERIES + '" style="width:56px" value="' + n + '"></label>';
+  }
+  function sameDriversHtml(now){
+    return now ? ' <label title="Keep the drivers on the leaderboard for this series, or start a new season for different ones"><input id="gtw-sr-same" type="checkbox" checked> Same drivers</label>' : '';
   }
   // Picking a preset shows its seat list (the last seat first) and its own race count, which is fixed; No preset shows no seats and an editable six.
   function fillSeats(selId){
-    var id = ($(selId) || {}).value, c = id && root.GT7License.champ(id), box = $(selId + '-seatbox'), n = $(selId + '-n'); if(!box) return;
-    box.innerHTML = c ? seatSelectHtml(c, selId + '-seat', null) : '';
-    if(n){ n.value = (id && root.GT7Career.presetRaces(id)) || 6; n.readOnly = !!id; }
+    var id = ($(selId) || {}).value, mine = savedOf(id), c = !mine && id && root.GT7License.champ(id), box = $(selId + '-seatbox'), n = $(selId + '-n'); if(!box) return;
+    var C = root.GT7Career, now = C.freeNow(A().curSeason), rb = $(selId + '-racebox'), sb = $(selId + '-samebox');
+    box.innerHTML = c ? seatSelectHtml(c, selId + '-seat', id === C.presetOf(A().curSeason) ? C.presetSeat(A().curSeason) : null) : '';
+    if(rb) rb.innerHTML = mine && mine.circuits ? '<span class="gtw-dim">' + mine.circuits.length + ' races</span>' : racesFieldHtml(c ? id : '', c ? C.presetRaces(id) : 6);
+    if(sb) sb.innerHTML = c ? '' : sameDriversHtml(now);
+    refreshPresetBox();
   }
   // The eligible cars of a series, for the pop-up and the Home box. mine: car names in the player's garage; db: name -> car row. Three parts, each only when it has something:
   // your cars that fit (Use this car), your cars that are the right car but over the PP limit (Use this car, with how far over: the player makes it fit, nothing is checked),
@@ -1170,30 +1246,77 @@
     var all = Object.keys(db).map(function(n){ return db[n]; }), o = F.options(all, se, mine), own = o.all.filter(function(e){ return e.own; }),
       mineFit = own.filter(function(e){ return !e.over; }), mineTune = own.filter(function(e){ return e.over; }), rest = o.all.filter(function(e){ return !e.own; }),
       name = function(c){ return esc(c.make ? c.make + ' ' + c.name : c.name); }, pp = function(c){ return c.pp ? ' <span class="gtw-dim" style="font-weight:400">PP ' + Math.round(c.pp) + '</span>' : ''; },
-      btn = function(c){ return ' <button class="btn-ghost" style="padding:0 8px;font-size:11px" onclick="GT7Bridge.useCar(\'' + String(c.name).replace(/[\\']/g, '\\$&') + '\')">Use this car</button>'; },
-      head = function(t){ return '<div class="gtw-dim" style="margin:8px 0 4px">' + t + '</div>'; }, h = '';
+      btn = function(c){ if(opt.locked) return ''; return ' <button class="btn-ghost" style="padding:0 8px;font-size:11px" onclick="GT7Bridge.useCar(\'' + String(c.name).replace(/[\\']/g, '\\$&') + '\')">Use this car</button>'; },
+      buy = function(c, i){ if(opt.locked || opt.lend || !c.price) return ''; return ' <input class="gtw-price" id="gtw-buy-' + i + '" type="number" min="0" value="' + Math.round(c.price) + '" aria-label="Price in credits"> <button class="btn-ghost" style="padding:0 8px;font-size:11px" title="Adds the car to your garage and takes the price from your funds. Type a different price for a UCD or Legend-dealer purchase." onclick="GT7Bridge.buyCar(\'' + String(c.name).replace(/[\\']/g, '\\$&') + '\', ' + i + ')">Buy</button>'; },
+      head = function(t){ return '<div class="gtw-dim" style="margin:8px 0 4px">' + t + '</div>'; }, h = '',
+      lend = !!opt.lend;   // a licence lends its car: any eligible car is a pick, not only one you own
     if(mineFit.length) h += head('Cars in your garage that fit') + '<ul style="margin:0 0 4px;padding-left:20px;line-height:1.7;color:var(--accent2);font-weight:600">' +
-      mineFit.map(function(e){ return '<li>' + name(e.car) + pp(e.car) + btn(e.car) + '</li>'; }).join('') + '</ul>';
+      mineFit.map(function(e, i){ return '<li>' + name(e.car) + pp(e.car) + btn(e.car) + buy(e.car, 'f' + i) + '</li>'; }).join('') + '</ul>';
     if(mineTune.length) h += head('The right car, but over the PP limit: you would need to detune it') + '<ul style="margin:0 0 4px;padding-left:20px;line-height:1.7">' +
-      mineTune.map(function(e){ return '<li>' + name(e.car) + pp(e.car) + ' <span class="gtw-dim">' + e.over + ' PP over</span>' + btn(e.car) + '</li>'; }).join('') + '</ul>';
+      mineTune.map(function(e, i){ return '<li>' + name(e.car) + pp(e.car) + ' <span class="gtw-dim">' + e.over + ' PP over</span>' + btn(e.car) + buy(e.car, 't' + i) + '</li>'; }).join('') + '</ul>';
     if(!mineFit.length && !mineTune.length && (opt.garage !== false) && mine.length) h += head('None of your garage cars fit this series');
     if(o.unknown.length && own.length === 0 && mine.length) { /* unknown cars are judged by nothing the data holds: left unsaid */ }
     if(opt.full !== false && rest.length){
       h += rest.length <= LIST_CAP ? head('Eligible cars (' + rest.length + (own.length ? ' more' : '') + ')') + '<div style="max-height:200px;overflow:auto"><ul style="margin:0 0 4px;padding-left:20px;line-height:1.6">' +
-        rest.sort(function(a, b){ return a.over - b.over || a.car.pp - b.car.pp; }).map(function(e){ return '<li>' + name(e.car) + pp(e.car) + (e.over ? ' <span class="gtw-dim">' + e.over + ' PP over</span>' : '') + '</li>'; }).join('') + '</ul></div>'
+        rest.sort(function(a, b){ return a.over - b.over || a.car.pp - b.car.pp; }).map(function(e, i){ return '<li>' + name(e.car) + pp(e.car) + (e.over ? ' <span class="gtw-dim">' + e.over + ' PP over</span>' : '') + (lend ? btn(e.car) : buy(e.car, i)) + '</li>'; }).join('') + '</ul></div>'
         : head(rest.length + ' cars fit this series: too many to list');
+    if(lend && rest.length > LIST_CAP) h += head('Pick one') + '<select onchange="if(this.value) GT7Bridge.useCar(this.value)"><option value="">Choose a car</option>' + rest.map(function(e){ return '<option value="' + esc(e.car.name) + '">' + esc((e.car.make ? e.car.make + ' ' : '') + e.car.name) + '</option>'; }).join('') + '</select>';
     }
     return h;
   }
   // "Use this car" in the rules pop-up: line the player up in one of their garage cars for the series, and say so.
   function useCar(car){
-    var C = root.GT7Career;
+    var C = root.GT7Career, l = C && C.league();
+    if(l && l.license){
+      if(C.licenseCarLocked()){ root.showToast('The car is locked in for this license once a race is recorded', 'var(--amber)'); return; }
+      if(!C.loanLicenseCar(car)){ root.showToast('That car could not be lent', 'var(--amber)'); return; }
+      closeRules(); persist(); render(); refreshApp();
+      root.showToast(car + ' is your car for ' + ((C.curSeries() || {}).name || 'this license') + '. It is yours until this license ends');
+      return;
+    }
     if(!C || !C.useCar(car)){ root.showToast('That car is not in your garage', 'var(--amber)'); return; }
     closeRules(); persist(); render(); refreshApp();
     root.showToast(car + ' is your car for this series. Scan the grid to confirm it in the game');
   }
+  // "Buy" in the rules pop-up: the car joins the garage at the price typed beside it (the list price until changed), which leaves the funds, and is lined up for the series.
+  function buyCar(car, i){
+    var C = root.GT7Career, el = $('gtw-buy-' + i), price = el && el.value !== '' ? +el.value : null;
+    if(!C || !(price == null || price >= 0)){ root.showToast('Enter the price you paid', 'var(--amber)'); return; }
+    if(!C.buyCar(car, price)){ root.showToast('That car could not be bought', 'var(--amber)'); return; }
+    closeRules(); persist(); render(); refreshApp();
+    root.showToast(car + ' is bought and is your car for this series. Scan the grid to confirm it in the game');
+  }
   // A series' full rules in a dialog: restriction, PP, tires, the note, any longer rule text and the eligible cars (with their PP), listed cleanly.
   function closeRules(){ closeDialog('gtw-rules'); }
+  // A Historic grid's classes with a benchmark PP each, and the cars in each: a suggestion for setting the game up, nothing is checked against it.
+  function benchmarksHtml(se){
+    if(!se || !se.classes) return '';
+    return '<div class="gtw-dim" style="margin:8px 0 4px">Benchmark PP</div><ul style="margin:0 0 4px;padding-left:20px;line-height:1.6">' + se.classes.map(function(k){
+      return '<li>' + (se.classes.length > 1 ? '<b>' + esc(k.name) + '</b> ' : '') + k.pp + ' PP</li>'; }).join('') + '</ul>' +   // a single class is the grid itself, already the pop-up's title; the cars are in the eligible list below
+      '<div class="gtw-dim" style="margin:0 0 8px">A starting point, not a rule. Your own balance of performance will not strictly follow it, and the app does not enforce it.</div>';
+  }
+  // A series' car setup (gears, aero, ECU, ballast...) as the game's screens list it: one small block, in the game's order, only the fields the series sets.
+  function setupHtml(se){
+    var s = se && se.setup; if(!s) return '';
+    var rows = [], row = function(k, v){ rows.push('<tr><td class="gtw-dim" style="padding:1px 14px 1px 0">' + esc(k) + '</td><td>' + esc(v) + '</td></tr>'); };
+    var pair = function(a, unit){ return a[0] + (unit || '') + ' front / ' + a[1] + (unit || '') + ' rear'; };
+    if(s.bodyHeight) row('Body height', pair(s.bodyHeight));
+    if(s.antiRollBar) row('Anti-roll bar', pair(s.antiRollBar));
+    if(s.naturalFrequency) row('Natural frequency', pair(s.naturalFrequency));
+    if(s.aero) row('Aero', pair(s.aero));
+    if(s.topSpeed) row('Top speed', typeof s.topSpeed === 'number' ? s.topSpeed + ' km/h' : s.topSpeed);
+    if(s.gearsDefault) row('Gears', 'Default');
+    if(s.ecu != null) row('ECU', s.ecu + '%');
+    if(s.ballast != null) row('Ballast', s.ballast + ' kg');
+    if(s.ballastPos != null) row('Ballast Pos.', s.ballastPos);
+    if(s.pr != null) row('Power Restrictor', s.pr + '%');
+    if(s.weightReduction) row('Weight reduction', s.weightReduction);
+    if(s.antiLag) row('Anti-Lag', s.antiLag);
+    return '<div class="gtw-dim" style="margin:8px 0 4px">Car setup</div><table style="border-collapse:collapse;font-size:13px;margin:0 0 4px">' + rows.join('') + '</table>' +
+      (s.gears ? '<table style="border-collapse:collapse;font-size:13px;margin:6px 0 8px"><tr class="gtw-dim"><td style="padding:1px 14px 1px 0">Gear</td><td style="padding:1px 14px 1px 0">Ratio</td><td>Speed</td></tr>' +
+        s.gears.map(function(g, i){ return '<tr><td style="padding:1px 14px 1px 0">' + (i + 1) + '</td><td style="padding:1px 14px 1px 0">' + g[0].toFixed(3) + '</td><td>' + g[1] + '</td></tr>'; }).join('') +
+        (s['final'] != null ? '<tr><td style="padding:1px 14px 1px 0">Final</td><td>' + s['final'].toFixed(3) + '</td><td></td></tr>' : '') + '</table>' : '');
+  }
   function showRules(code){
     var C = root.GT7Career, se = C && C.seriesByCode(code); if(!se) return;
     var db = {}; ((root.GT7Data && root.GT7Data.cars) || []).forEach(function(c){ db[c.name] = c; });
@@ -1201,8 +1324,8 @@
     var mine = []; try{ mine = C.garageCars(C.player().name) || []; }catch(e){ console.error('[rules] garage read failed', e); }
     openDialog('gtw-rules', 'max-width:520px;width:92%;padding:22px;max-height:84vh;overflow:auto', '<div class="card-title">' + esc(se.name) + '</div>' +
       '<div class="gtw-dim" style="margin-bottom:10px">' + facts + '</div>' +
-      (se.detail ? '<p style="margin:0 0 10px;line-height:1.5">' + esc(se.detail) + '</p>' : '') +
-      fitListHtml(se, mine, db) +
+      (se.detail ? '<p style="margin:0 0 10px;line-height:1.5">' + esc(se.detail) + '</p>' : '') + setupHtml(se) + benchmarksHtml(se) +
+      fitListHtml(se, mine, db, { lend: !!(C.league() && C.league().license && !C.licenseCarLocked() && C.league().series[0].code === se.code), locked: !!(C.league() && C.league().license && C.licenseCarLocked() && C.league().series[0].code === se.code) }) +
       '<div class="gtw-actions"><button class="btn-ghost" onclick="GT7Bridge.closeRules()">Close</button></div>', true);
   }
   function closeSeries(){ closeDialog('gtw-series'); }
@@ -1211,23 +1334,35 @@
     openDialog('gtw-series', 'width:min(96vw,calc(' + seatWidthCh() + 'ch + 96px));padding:22px;box-sizing:border-box', '<div class="card-title">Start a series</div>' + seriesFormHtml());
   }
   function startSeriesFrom(){
-    var el = $('gtw-sr-seat');
-    return startSeries(($('gtw-sr') || {}).value, el && el.value !== '' ? +el.value : null, parseInt(($('gtw-sr-n') || {}).value, 10));
+    var el = $('gtw-sr-seat'), same = $('gtw-sr-same'), mine = savedOf(($('gtw-sr') || {}).value);
+    if(mine) return startFromSaved(mine, parseInt(($('gtw-sr-n') || {}).value, 10), same ? same.checked : true);
+    return startSeries(($('gtw-sr') || {}).value, el && el.value !== '' ? +el.value : null, parseInt(($('gtw-sr-n') || {}).value, 10), same ? same.checked : true);
   }
   // Home, free play, no series yet: the same choice behind one button.
   function seriesCardHtml(){
     return '<div class="card gtw-card"><div class="card-title">How do you want to start?</div><div class="gtw-dim">Start a series from a Historic grid, or blank and let the scan fill the field.</div>' +
       '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.openSeriesDialog()">Start a series</button></div></div>';
   }
-  // Start a free-play series in the one long season: its rounds join the calendar tagged with its code, and a preset's grid joins the roster (drivers
-  // already on it keep their results). seat: the grid row the player takes (default the last).
-  function startSeries(id, seat, races){
-    var C = root.GT7Career, Lc = root.GT7License, s = season(), me = C && C.player().name, c = id ? Lc.champ(id) : null, rec, rows;
+  // The one way on in free play. What the player picks decides what it is (the same drivers carry on; different ones are a new season of the career):
+  //   the same preset, same seat or another      -> a new series of this season (another seat: the player moves into it, see swapSeat)
+  //   a different preset                         -> a new season, since the drivers differ
+  //   no preset, Same drivers ticked or no season yet -> a new series of this season
+  //   no preset, Same drivers unticked           -> a new season
+  // A new season starts empty and takes this series' preset or the scan. seat: the grid row the player takes (default the last).
+  function startSeries(id, seat, races, same){
+    var C = root.GT7Career, s = season(), cur = C && C.free() ? C.presetOf(A().curSeason) : null, has = !!(C && C.free() && C.freeSeries(A().curSeason).length);
     if(!C || !C.free() || !s) return false;
+    if(has && (id ? id !== cur : same === false)){ if(!newSeason(true)) return false; s = season(); }   // different drivers: a season of its own
+    return beginSeries(id, seat, races);
+  }
+  // Begin a series in the season on screen: its rounds join the calendar tagged with its code, and a preset's grid takes the roster (seated by seatRoster).
+  function beginSeries(id, seat, races){
+    var C = root.GT7Career, Lc = root.GT7License, s = season(), me = C && C.player().name, c = id ? Lc.champ(id) : null, rec, rows;
     if(id && (!c || !C.histUnlocked(id))) return false;
     if(id && !me){ root.showToast('Enter your driver name in Settings first', 'var(--amber)'); return false; }
     races = id ? C.presetRaces(id) : Math.max(1, Math.min(MAX_SERIES, races || 6));   // a preset runs its own count
     if(id && (seat == null || seat < 0 || seat >= c.grid.length)) seat = c.grid.length - 1;
+    var prior = id && C.presetOf(A().curSeason) === id ? C.presetSeat(A().curSeason) : null;   // the seat the player holds now, when this preset is already the season's grid
     rec = C.addFreeSeries(id, seat, races);
     rows = C.freeRows(rec);
     if(id) rows.forEach(function(r){ r.round = s.calendar.length + 1; s.calendar.push(r); });
@@ -1235,16 +1370,35 @@
     s.drivers.forEach(function(d){ while(d.scores.length < s.calendar.length) d.scores.push(0); });
     A().model.setOver(A().curSeason, false);
     A().model.setPlanned(A().curSeason, s.calendar.length);
-    if(id && applyRoster(gridRows(id, Lc.buildField(id, me, '', A().model.rootOf(A().curSeason) + '|preset', '', seat)), null, true) === false) return false;
-    closeSeries(); state.proposal = null; clearStaged(); P.ui.remove('pending_grid');
+    if(id){
+      if(prior != null && s.drivers.length){ if(prior !== seat){ persist(); swapSeat(c, prior, seat); s = season(); } }   // the same grid: only the player's seat changes (the new rounds are stored first: the swap reloads the screens from the stored career)
+      else if(applyRoster(gridRows(id, Lc.buildField(id, me, '', A().model.rootOf(A().curSeason) + '|preset', '', seat)), null, true) === false) return false;
+    }
+    C.raceNext(rec.code);   // the series just started is the one raced next, whatever an earlier series still has to run
+    closeSeries(); state.proposal = null; clearStaged();
     ensureHeadroom(); persist(); root.setRaceView(null); root.showPage('career'); render(); refreshApp();
     root.showToast(C.seriesByCode(rec.code).name + (c ? ': ' + c.name + '. Scan the grid in game to add cars.' : ' started.'));
     return true;
   }
-  // "Race it again": the series just finished, with its race count, preset, seat and grid.
-  function repeatSeries(){
-    var C = root.GT7Career, now = C && C.free() && C.freeNow(A().curSeason); if(!now) return false;
-    return startSeries(now.preset, now.seat, C.seriesRounds(now.code).length);
+  // The player moves to another seat of the grid they are already in: the seat they leave gets its own driver back and keeps the points and finishes the
+  // player scored there; the seat they take keeps its history and becomes the player's. One row each, nobody scores twice.
+  function swapSeat(c, from, to){
+    var left = c.grid[from] && (c.grid[from].first && c.grid[from].last ? c.grid[from].first + ' ' + c.grid[from].last : c.grid[from].name);
+    if(!left || !A().model.swapSeat(A().curSeason, to, left)) return false;
+    root.loadSeasons(); A().resetCaches && A().resetCaches(); root.autoDetectPlayer();
+    return true;
+  }
+  // A new free-play season in the same career: its own roster (the scan or a preset fills it), calendar and standings. The earlier seasons stay in the season list.
+  function newSeason(quiet){
+    var C = root.GT7Career; if(!C || !C.free() || !season()) return false;
+    var base = A().model.rootOf(A().curSeason), n = 2, name;
+    do { name = base + ' ' + n++; } while(A().DATA.seasons[name]);
+    if(!startSeason(name, function(nm){ A().model.addSeason(nm, A().curSeason, { kind: 'league', template_id: null, points_table: A().POINTS }); })) return false;
+    state.proposal = null; clearStaged();
+    if(quiet === true) return true;
+    root.setRaceView(null); root.showPage('career'); render(); refreshApp();
+    openSeriesDialog();
+    return true;
   }
   // ── Categories (League, License, Historic): one lifecycle, one handler, every surface ─────────────────────────────
   // C.categories() holds the per-category data. Clicking a category selects it where you are (never changes the tab):
@@ -1264,9 +1418,11 @@
     if(goHome && c.state !== 'running') root.showPage('career');   // the Standings switch never starts a season itself: Home has the application and offers
   }
   // A completed season's result and final table, for any category.
+  // The final-ranking box stays until the player closes it; closing is remembered for that season and never touches the result itself.
+  function closeSummary(name){ P.ui.set('closed_summary|' + name, true); render(); refreshApp(); }
   function doneSummaryHtml(name){
-    var C = root.GT7Career, c = C.completed(name); if(!c) return '';
-    return '<div class="card gtw-card"><div class="card-title">' + esc(c.title) + ' \u00b7 Completed</div><div class="gtw-dim">' + (c.place ? 'P' + c.place : '\u2013') + ' \u00b7 ' + c.pts + ' pts' + (c.purse == null ? '' : ' \u00b7 ' + esc(U.money(c.purse)) + ' purse') + '</div>' +
+    var C = root.GT7Career, c = C.completed(name); if(!c || P.ui.get('closed_summary|' + name, false)) return '';
+    return '<div class="card gtw-card"><div class="card-title">' + esc(c.title) + ' \u00b7 Completed <button class="btn-ghost" style="float:right" onclick="GT7Bridge.closeSummary(\'' + esc(String(name).replace(/[\\']/g, '')) + '\')">Close</button></div><div class="gtw-dim">' + (c.place ? 'P' + c.place : '\u2013') + ' \u00b7 ' + c.pts + ' pts' + (c.purse == null ? '' : ' \u00b7 ' + esc(U.money(c.purse)) + ' purse') + '</div>' +
       '<table class="gtw-table"><thead><tr><th>Pos</th><th>Driver</th><th>Pts</th></tr></thead><tbody>' + c.table.map(function(t){
         return '<tr' + (c.mine && t.pos === c.mine.pos && t.name === c.mine.name ? ' style="font-weight:700"' : '') + '><td>' + t.pos + '</td><td>' + esc(t.name) + '</td><td>' + t.pts + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
@@ -1276,7 +1432,7 @@
     state.licOptions = [];
     C.openLicenses().filter(function(t){ return !state.licTier || t.id === state.licTier; }).forEach(function(t){
       var opts = licenseOptions(t.id);
-      h += '<div class="card gtw-card"><div class="card-title">Apply for ' + esc(t.name) + '</div><div class="gtw-dim">A full 20-car grid with set cars; finish in the top places of the final standings to earn it.' +
+      h += '<div class="card gtw-card"><div class="card-title">Apply for ' + esc(t.name) + '</div><div class="gtw-dim">A full 20-car grid with set cars; finish in the top ' + t.passTop + ' of the final standings to earn it.' +
         (opts.length > 1 ? ' Choose where to race; you can only enter one.' : '') + '</div><div class="gtw-row">' +
         opts.map(function(o){ state.licOptions.push({ tier: t.id, o: o }); return '<button class="btn" onclick="GT7Bridge.enterLicense(\'' + t.id + '\', ' + (state.licOptions.length - 1) + ')">' + esc(o.label) + '</button>'; }).join('') + '</div></div>';
     });
@@ -1291,7 +1447,7 @@
   }
   function startNext(){
     var C = root.GT7Career, c = C && C.completed(); if(!c) return;
-    if(C.free()){ repeatSeries(); return; }
+    if(C.free()){ openSeriesDialog(); return; }
     var cat = C.categories().filter(function(x){ return x.kind === c.kind; })[0];
     if(cat){ pick(cat.id); root.showPage('career'); }   // the start boxes live on Home
   }
@@ -1303,7 +1459,7 @@
   }
   function goRaceHtml(){
     var C = root.GT7Career; if(!season() || !C) return '';
-    return bannerHtml() + (C.active() && setupStep() === 'done' ? gateHtml() : '');   // the banner is always there; only the league gate waits for setup
+    return bannerHtml();   // the next-league line lives once, in the "Pick your next league" card (leagueStartHtml); the banner no longer repeats it
   }
   // Home: what the next league needs
   function gateHtml(){
@@ -1317,6 +1473,10 @@
           else h += '<div class="gtw-row"><span>' + ((gate.options || []).length > 1 ? 'Open to you: ' : 'Promoted to ') + '<b>' + esc(o.name) + '</b>.</span> ' + btn(o.name, 'Start ' + esc(o.name)) + '</div>';
         });
         if(gate.loop) h += '<div class="gtw-row"><span>' + esc(gate.league) + ' can be raced again.</span> ' + btn(gate.league, 'Run ' + esc(gate.league) + ' again') + '</div>';
+        (gate.also || []).forEach(function(o){
+          if(o.missing.length) h += '<div class="gtw-dim"><b>' + esc(o.name) + '</b> is waiting: it needs ' + o.missing.map(function(m){ return tierChip(m, m); }).join(' and ') + '.</div>';
+          else h += '<div class="gtw-row"><span>Also open: <b>' + esc(o.name) + '</b>.</span> ' + btn(o.name, 'Start ' + esc(o.name)) + '</div>';
+        });
         if(!(gate.options || []).length && !gate.loop) h += '<div class="gtw-dim">You have finished the last league.</div>';
       }
     }
@@ -1357,7 +1517,10 @@
     if(root.GT7Paddock && !hist) root.GT7Paddock.clearLicOffers(tierId);
     var field = Lc.buildField(id, me, team, base + '|' + tierId, team, seat);
     applyRoster(gridRows(id, field));
-    state.proposal = null; clearStaged(); P.ui.remove('pending_grid');
+    var mine = field.filter(function(x){ return x.isMe; })[0];
+    var seatCar = mine && mine.car && (root.GT7Data.cars || []).some(function(x){ return x.name === mine.car; }) ? mine.car : Lc.lentCar(c);
+    if(!hist && seatCar && root.GT7Career.loanLicenseCar) root.GT7Career.loanLicenseCar(seatCar);   // a licence lends the seat's car (or the series' one car); Historic and leagues do not
+    state.proposal = null; clearStaged();
     root.showPage('career'); pick(hist ? 'historic' : 'license');   // the same view as clicking that category's toggle
     root.showToast('Entered ' + c.name + (team ? ' with ' + team : '') + '. Set its grid from Home when ready.');
   }
@@ -1388,53 +1551,70 @@
     C.unlockHist(id); renderHome(); render();
   }
   // The next (or repeated) league: a new season in the same career; garages carry over, the field is scanned again.
-  function nextLeague(lg){
+  function nextLeague(lg, team){
     var C = root.GT7Career, f = C.family();
     if(A().curSeason !== f.league) root.changeSeason(f.league);
     var base = A().model.rootOf(f.league), name = lg + ' · ' + base, n = 2;
     while(A().DATA.seasons[name]) name = lg + ' · ' + base + ' ' + n++;
     if(!startSeason(name, function(n){ A().model.addSeason(n, f.league, { kind: 'league', template_id: lg, points_table: A().POINTS }); })) return;
     C.adoptLicense(f.league, name);
-    state.proposal = null; clearStaged(); P.ui.remove('pending_grid');
-    carryRoster(f.league, lg);
+    state.proposal = null; clearStaged();
+    carryRoster(f.league, lg, team);
     root.showPage('career'); render(); refreshApp();
   }
   // Carry hook: the new league opens with the promoted drivers, any who found their form and returned, and the league's saved drivers.
   // The scan still adds cars and anyone missing. Without the carry module the old flow (scan the whole field) applies.
-  function carryRoster(prev, lg){
+  function key0(n){ return Core.driverKey(n); }
+  // A series that names its own drivers (a seasonal league's grid): the player takes the series' final seat, everyone else keeps theirs.
+  // A series whose rows carry a class (WEC, IMSA, Super GT) runs as one multiclass field; Super GT lists two 20-car grids, one per class,
+  // and the player races in one of them (cls), so only that class's rows seat.
+  function seatOfTeam(se, team){ var i = -1; (se.grid || []).forEach(function(g, k){ if(g.team === team) i = k; }); return i < 0 ? null : i; }
+  function seriesClasses(se){ var seen = []; (se.grid || []).forEach(function(g){ if(g.cls && seen.indexOf(g.cls) < 0) seen.push(g.cls); }); return seen; }
+  function seriesRoster(se, cls, seatNo){
+    var C = root.GT7Career, me = C && C.player().name; if(!se || !se.grid || !me) return false;
+    var classes = seriesClasses(se), split = se.grid.length > 20 && classes.length > 1;   // two full grids: pick one
+    if(split && !cls) cls = classes[0];
+    var rows = se.grid.filter(function(g){ return !split || g.cls === cls; });
+    var at = seatNo == null || seatNo < 0 || seatNo >= rows.length ? rows.length - 1 : seatNo;
+    var out = rows.map(function(g, i){
+      var r = i === at ? { name: me, nat: C.player().nat || '', car: g.car, team: g.team }
+        : { name: g.name, nat: g.nat, car: g.car, team: g.team, first: g.first || null, last: g.last || null, real: true };
+      r.cls = Math.max(0, classes.indexOf(g.cls));
+      return r;
+    });
+    return applyRoster(out, !split && classes.length > 1 ? classes : null, false) !== false;
+  }
+  function carryRoster(prev, lg, team){
     var C = root.GT7Career, K = root.GT7Carry, sn = C && C.snapshotOf(prev);
     if(!K || !sn) return;
-    var st = C.carryState(), me = C.player().name;
-    var out = K.build({ table: sn.table, me: me, toLeague: lg, leagues: C.leagueNames(), archive: st.archive, yr: st.yr, seed: A().curSeason, natOf: C.natOf });
+    var st = C.carryState(), me = C.player().name, seats = K.SEATS[lg], out, rows;
+    if(seats){   // a team-seat league (Formula S, X): the promoted drivers go into the open second seats, the rest of the grid is fixed
+      var fin = (sn.table || []).filter(function(t){ return t.promoted; }).map(function(t){ return { name: t.name, nat: key0(t.name) === key0(me) ? C.player().nat || '' : C.natOf(t.name), from: key0(t.name) === key0(me) ? 'player' : 'promoted' }; });
+      var sg = K.seatGrid(lg, fin, me, team || '', false);
+      out = { rows: sg.rows, archive: st.archive, info: [], returned: [], dropped: [] };
+      rows = sg.rows.map(function(x){ return { name: x.name, nat: x.from === 'player' ? C.player().nat || '' : x.nat, car: '', team: x.team }; });
+    }else{
+      out = K.build({ table: sn.table, me: me, toLeague: lg, leagues: C.leagueNames(), archive: st.archive, yr: st.yr, seed: A().curSeason, natOf: C.natOf });
+      rows = out.rows.map(function(x){ return { name: x.name, nat: x.nat, car: '' }; });
+    }
     C.setArchive(out.archive);
     A().model.setFlag(A().curSeason, 'returned', out.info);
-    var rows = out.rows.map(function(x){ return { name: x.name, nat: x.nat, car: '' }; });
+    var lgData = C.leagueOf(A().curSeason), first = lgData && lgData.name === lg ? lgData.series[0] : null;   // the season just started runs this league
+    if(first && first.grid){ if(!seriesRoster(first, null, team ? seatOfTeam(first, team) : null)) return; root.showToast('Roster ready: ' + first.name + '. Scan to add cars or anyone missing.'); return; }
     if(applyRoster(rows) === false) return;
     var back = out.returned.length ? ' ' + out.returned.join(', ') + (out.returned.length > 1 ? ' are' : ' is') + ' back after time away.' : '';
-    root.showToast('Roster ready: ' + rows.length + ' drivers.' + back + ' Scan to add cars or anyone missing.');
+    var cut = out.dropped && out.dropped.length ? (out.dropped.indexOf(me) >= 0 ? ' You did not get a drive in the higher league.' : ' ' + out.dropped.length + ' promoted driver' + (out.dropped.length > 1 ? 's' : '') + ' did not get a seat.') : '';
+    root.showToast('Roster ready: ' + rows.length + ' drivers.' + back + cut + ' Scan to add cars or anyone missing.');
   }
 
-  // Settings: the closing button of setup step 1
-  function setupDoneHtml(){
-    var st = setupStep();
-    if(st === 'roster') return '<div class="card gtw-card gtw-blurb"><div class="card-title">' + 'New career · step 2 of 2' + '</div><div class="gtw-dim">The watcher is set. Next, establish the grid: the Standings tab reads the field from the game\'s Race Settings, Select from Garage screen.</div><div class="gtw-actions"><button class="btn" onclick="showPage(\'standings\')">Establish the grid</button></div></div>';
-    if(st !== 'watcher') return '';
-    return '<div class="card gtw-card gtw-blurb"><div class="card-title">New career · step 1 of 2</div><div class="gtw-dim">' + (state.running ? 'The watcher is running.' : 'Press Start watching above and pick the Remote Play window.') + ' When that is done, head back to Home.</div><div class="gtw-actions"><button class="btn" ' + (state.running ? '' : 'disabled') + ' onclick="GT7Bridge.setupDone(\'watcher\')">Done</button></div></div>';
-  }
   // Standings only reads the Race Settings list, so the watcher's results-screen waiting lines read as that list there.
   function setupText(t){ return /^(Watching\.|Race finished\.)/.test(t) ? 'Watching. Open Change Grid Order in the game, then press Scan.' : t.replace(/^Results screen closed\./, 'Race Settings list closed.'); }
-  // Standings: step 2, read the field and confirm it
+  // Standings: the watcher and grid chips, the watcher's status, and a scan waiting to be confirmed
   function renderSetup(){
     var el = $('gt-setup'); if(!el) return;
-    var st = setupStep(), s = season();
-    if(st === 'watcher' && s){ el.innerHTML = setupBlurb(); return; }   // a fresh save with no grid set shows the same setup card as Home
-    if(!s){ el.innerHTML = ''; return; }
-    if(st !== 'roster'){ el.innerHTML = '<div class="gtw-row">' + watcherChip() + gridChip() + (state.status && state.status !== 'Idle.' ? '<span class="gtw-status">' + esc(setupText(state.status)) + '</span>' : '') + '</div><div class="gtw-dim gtw-test" style="font-size:11px">' + esc(testText()) + '</div>' + stagedHtml(); return; }
-    el.innerHTML = '<div class="card gtw-card gtw-blurb"><div class="card-title">' + 'New career · step 2 of 2: establish the grid' + '</div>' +
-      '<div class="gtw-dim">' + (state.running ? 'In the game: <b>Race Settings</b>, then <b>Select from Garage</b> (the screen that opens is titled Change Grid Order). Press <b>Scan</b>, scroll the list from top to bottom, then press <b>Done, review</b>. Wrong read? Press Scan again; it starts clean. If the pace car is in the list, it comes first; it is set aside for you.' : 'The watcher is off. Turn it on in Settings first. ') + '</div>' +
-      '<div class="gtw-actions">' + scanBtn('btn', 'order') + ' <button class="btn-ghost" onclick="GT7Bridge.manualRoster()">Enter the grid by hand</button> <button class="btn-ghost" onclick="showPage(\'settings\')">Watcher settings</button></div>' +
-      '<div class="gtw-status">' + esc(setupText(state.status)) + '</div>' +
-      '<div class="gtw-dim" style="margin-top:8px"><b>Reading now</b> (fills as you scroll)</div><div class="gtw-lv">' + liveHtml() + '</div><div class="gtw-diag gtw-dim">' + diagText() + '</div></div>' + stagedHtml();
+    if(!season()){ el.innerHTML = ''; return; }
+    var s = season(), bare = !s.drivers || s.drivers.length < 2;   // no field yet: a scan reads it, or you type it in
+    el.innerHTML = '<div class="gtw-row">' + watcherChip() + gridChip() + (bare ? '<button class="btn-ghost" onclick="GT7Bridge.manualRoster()">Enter the grid by hand</button>' : '') + (state.status && state.status !== 'Idle.' ? '<span class="gtw-status">' + esc(setupText(state.status)) + '</span>' : '') + '</div>' + stagedHtml();
   }
 
   // ── Simulated rounds ────────────────────────────────────────────────────
@@ -1486,10 +1666,11 @@
     if(!s || !s.drivers.length){ root.showToast('No roster yet', 'var(--amber)'); return; }
     var r0 = nextRound(s), code = r0 >= 0 && s.calendar[r0] ? s.calendar[r0].series : null;
     var left = mode === 'series' || mode === 'season' ? 999 : Math.max(1, parseInt(mode, 10) || 1);
-    var bigRun = mode === 'series' || mode === 'season', last = -1, lastSeason = null;
+    var bigRun = mode === 'series' || mode === 'season', last = -1, lastSeason = null, home = A().curSeason;
     A().model.batch(function(){ quietly2(bigRun, function(){   // a run of rounds is one stored write, and a series or season is quiet
       while(left-- > 0){
         if(cal){ activate(); s = season(); }
+        else if(A().curSeason !== home) break;   // a sim is scoped to the season it started in: it never carries on into the league (or another category) when this one runs out
         var r = nextRound(s);
         if(r < 0) break;
         if(W().planned() && r >= W().planned()) break;
@@ -1542,7 +1723,7 @@
   // Sims the league up to the point: its own rounds as Sim season does (calendar mode lets the schedule's license and Historic rounds in), and for a
   // point in a later league the licenses it asks for: entered one at a time (again when a test is failed) and simmed, then the league opens.
   var ffStop = false;
-  function fastForward(pt){ return A().model.batch(function(){ return quietly(function(){ return fastForwardRun(pt); }); }); }   // the whole jump is one stored write
+  function fastForward(pt){ return A().model.batch(function(){ return quietly(function(){ try{ return fastForwardRun(pt); } finally{ if(root.GT7World) root.GT7World.retry = 0; } }); }); }   // the whole jump is one stored write; the retry count never outlives it
   function fastForwardRun(pt){
     var C = root.GT7Career, cal = C.plan().calendar, from = C.family().league, n = 0, tries = 0, guard = 0;
     function reached(){
@@ -1563,7 +1744,7 @@
       var f = C.family(), closed = A().model.isOver(f.league), need = pt.league ? C.neededTier() : null, target = f.league;
       if(closed && pt.league){   // a league closed without promotion (an older save): reopen it from its first round and run it again
         var gate = C.nextLeagueGate();
-        if(gate && !gate.promoted){ if(redo++ >= 20){ ffStop = true; root.showToast('The league was not won after many tries.', 'var(--amber)'); break; } C.rewindTo(f.league, 0); continue; }
+        if(gate && !gate.promoted){ if(redo++ >= 20){ ffStop = true; root.showToast('The league was not won after many tries.', 'var(--amber)'); break; } if(root.GT7World) root.GT7World.retry = redo; C.rewindTo(f.league, 0); continue; }   // each try draws a fresh season: the same dice would only repeat the miss
       }
       if(closed && !need){ if(!pt.league) break; if(C.nextLeagueGate().open) nextLeague(pt.league); else{ ffStop = true; root.showToast('Stopped: the next league is not open (a license is missing).', 'var(--amber)'); break; } continue; }
       if(need && (closed || cal) && !f.license){ if(tries++ >= 200){ ffStop = true; root.showToast('A license was not earned after many tries.', 'var(--amber)'); break; } enter(need); continue; }
@@ -1586,7 +1767,7 @@
   // A season with a roster and no round raced gets its welcome mail once, however the roster arrived (scan, review, import).
   function welcome(){
     var s = season(), W_ = root.GT7World, C = root.GT7Career;
-    if(!s || !W_ || !C || !C.immersive() || s.drivers.length < 2 || setupStep() !== 'done' || A().model.flag(A().curSeason, 'welcomed', false)) return;
+    if(!s || !W_ || !C || !C.immersive() || s.drivers.length < 2 || A().model.flag(A().curSeason, 'welcomed', false)) return;
     if(s.drivers.some(function(d){ return (d.positions || []).some(function(p){ return p; }); })){ A().model.setFlag(A().curSeason, 'welcomed', true); return; }   // already under way
     try{ W_.seasonStart(); }catch(e){ console.error(e); }
   }
@@ -1594,7 +1775,7 @@
     var el = $('gt-home'), ib = $('home-inbox');
     var cr = $('gt-home-career');
     welcome();
-    if(el) el.innerHTML = S.solo() ? setupBlurb() + goRaceHtml() : '';
+    if(el) el.innerHTML = S.solo() ? chipsHtml() + goRaceHtml() : '';
     if(cr) cr.innerHTML = S.solo() ? homeCore() : '';
     if(ib) ib.style.display = !S.solo() || state.pop === 'inbox' ? '' : 'none';   // solo Home shows the inbox only from its banner tile
     var C = root.GT7Career; applyTheme();
@@ -1607,12 +1788,11 @@
     return '<div class="card gtw-card"><div class="card-title">Career settings</div>' +
       '<div class="gtw-row"><label title="Your driver name as the game shows it in the grid">Me <input value="' + esc(S.me()) + '" size="14" onchange="GT7Bridge.setPlayer({ name: this.value.trim() })"></label>' +
       '<label title="The country you race for: it picks your home round and the championships of your region">Country ' + natSelect('', S.nat(), "GT7Bridge.setPlayer({ nat: this.value })", S.nat() ? '' : 'Choose') + '</label></div>' +
-      '<div class="gtw-row"><button class="btn-ghost" onclick="GT7Bridge.endSeason()"' + endHint() + '>End season</button></div>' +
       '<div class="gtw-row"><label>Theme <select onchange="GT7Bridge.setPref(\'theme\', this.value)">' + themeOptions() + '</select></label>' +
       (root.GT7Career.integrale() ? '<label title="Free: you pick league, license, or Historic. Calendar: two league races, then a license test">Scheduling <select onchange="GT7Bridge.setPref(\'pick_mode\', this.value)">' + ['free', 'calendar'].map(function(m){ return '<option value="' + m + '"' + (root.GT7Career.pickMode() === m ? ' selected' : '') + '>' + (m === 'free' ? 'Free' : 'Calendar') + '</option>'; }).join('') + '</select></label>' : '') +
       (root.GT7Career.active() ? '<label title="Open every Historic grid now, without waiting for invitations"><input type="checkbox" ' + (P.settings.get('hist_open_all', false) ? 'checked' : '') + ' onchange="GT7Bridge.setPref(\'hist_open_all\', this.checked)"> Unlock all Historic grids</label>' : '') +
       '</div>' +
-      '</div>' + (root.GT7Files ? root.GT7Files.settingsHtml() : '');
+      '</div>';
   }
   function settingsHtml(){
     return '<div class="gtw-card card"><div class="card-title">Watch Settings</div>' +
@@ -1631,9 +1811,9 @@
       '<span class="gtw-status">' + esc(state.status) + '</span></div>' +
       '<div class="gtw-hint">Share the PS Remote Play window when Chrome asks.</div>' +
       '<div class="gtw-diag">' + diagText() + '</div><div class="gtw-lv">' + liveHtml() + '</div>' +
-      '</div>' + setupDoneHtml() +
-      (setupStep() === 'roster' || !state.staged ? '' : '<div class="card gtw-card"><div class="gtw-dim">A scan is waiting. Check it and confirm on the Standings tab.</div></div>') + reviewHtml() + doneHtml() +
-      careerSettingsHtml() + settingsHtml();
+      '</div>' +
+      (!state.staged ? '' : '<div class="card gtw-card"><div class="gtw-dim">A scan is waiting. Check it and confirm on the Standings tab.</div></div>') + reviewHtml() + doneHtml() +
+      careerSettingsHtml() + (root.GT7Files ? root.GT7Files.settingsHtml() : '') + settingsHtml();
     host.innerHTML = h;
     renderSetup();
   }
@@ -1650,7 +1830,7 @@
       carAliases: root.GT7Data ? root.GT7Data.carAliases : null,
       onStatus: function(t){ state.status = t; document.querySelectorAll('.gtw-status').forEach(function(el){ el.textContent = t; }); var gs = $('gt-setup'); if(gs) gs.querySelectorAll('.gtw-status').forEach(function(el){ el.textContent = setupText(t); }); },
       onFrame: function(f){ state.live = f; document.querySelectorAll('.gtw-lv').forEach(function(c){ c.innerHTML = liveHtml(); }); },
-      onDiag: function(d){ state.diag = d; document.querySelectorAll('.gtw-diag').forEach(function(el){ el.textContent = diagText(); }); document.querySelectorAll('.gtw-test').forEach(function(el){ el.textContent = testText(); }); },
+      onDiag: function(d){ state.diag = d; document.querySelectorAll('.gtw-diag').forEach(function(el){ el.textContent = diagText(); }); },
       onResult: function(merged, meta){ ingest(merged, meta); }
     });
     return state.watcher;
@@ -1713,6 +1893,7 @@
     '.gtw-ledger{max-height:272px;overflow-y:auto}.gtw-carname{color:inherit;text-decoration:none;cursor:pointer;font-weight:600}.gtw-past{margin-top:12px;border-top:1px solid var(--border);padding-top:4px}' +
     '.gtw-card{margin-bottom:14px}.gtw-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:8px 0}.gtw-row label{font-size:12px;color:var(--muted)}' +
     '.gtw-row input,.gtw-table input{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:2px;padding:4px 6px;font-size:12px}' +
+    '.gtw-price{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:2px;padding:5px 10px;font-size:12px;font-family:var(--font);letter-spacing:.3px;width:104px}.gtw-price:focus{outline:none;border-color:var(--accent)}' +
     '.gtw-status{font-size:12px;color:var(--muted)}.gtw-hint,.gtw-dim{font-size:12px;color:var(--dim);margin:4px 0}' +
     '.gtw-live{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px}' +
     '.gtw-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}.gtw-table th{text-align:left;color:var(--muted);font-size:11px;padding:4px 6px}.gtw-table td{padding:3px 6px;border-top:1px solid var(--border)}' +
@@ -1722,7 +1903,6 @@
     '.gtw-err{color:var(--red);font-size:12px;margin:3px 0}.gtw-warn{color:var(--amber);font-size:12px;margin:3px 0}.gtw-ok{color:var(--green);font-size:12px}' +
     '.gtw-entrant{margin:6px 0;font-size:13px}.gtw-actions{margin-top:10px}' +
     'body.solo .team-badge{display:none}.gtw-table .team-badge{display:none}' +
-    'body.solo #constructor-card,body.solo #career-identity,body.solo #career-status{display:none}' +
     '.gth-hero{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between}.gth-name{font-size:26px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}' +
     '.gth-sub{font-size:12px;color:var(--muted);margin-top:2px}.gth-race{font-size:16px;font-weight:600;margin:2px 0}.gth-big{font-size:34px;font-weight:700;color:var(--accent2);line-height:1}' +
     '.gth-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}.gth-stat{background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:10px 12px}' +
@@ -1740,8 +1920,8 @@
   var Bridge = root.GT7Bridge = {
     setClassCount: setClassCount, suggestClasses: suggestClasses,
     circuitFor: circuitFor, circuitListHtml: circuitListHtml, isSolo: S.solo, ensureHeadroom: ensureHeadroom, endSeason: endSeason, setPlanned: setPlanned, mount: mount, render: render, refreshApp: refreshApp, teamClass: teamClass, setColor: setColor, colorOf: colorOf,
-    toggle: toggle, makeFinal: makeFinal, startSeries: startSeries, repeatSeries: repeatSeries, openSeriesDialog: openSeriesDialog, closeSeries: closeSeries, startSeriesFrom: startSeriesFrom, apply: apply, applyStaged: applyStaged, scan: scan, toGrid: toGrid, setMe: setMe, replaceRound: replaceRound, recheck: recheck, addEntrant: addEntrant, openRace: openRace, goRace: goRace, raceStatusHtml: raceStatusHtml, mapEntrant: mapEntrant,
-    careerChanged: careerChanged, acceptLicense: acceptLicense, scannedOrder: scannedOrder, proposal: function(){ return state.proposal; }, showRules: showRules, fitListHtml: fitListHtml, useCar: useCar, closeRules: closeRules, manualRoster: manualRoster, applyRoster: applyRoster, fillSeats: fillSeats, seatSelectHtml: seatSelectHtml, catBoxHtml: catBoxHtml, startNext: startNext, pick: pick, togglePop: togglePop, openPop: openPop, racesBarHtml: racesBarHtml, pickRaceSeries: pickRaceSeries, enterLicense: enterLicense, enterHistoric: enterHistoric, acceptHist: acceptHist, activate: activate, armIconRepull: armIconRepull, nextLeague: nextLeague, newCareer: newCareer, setPlayer: setPlayer, chooseKind: chooseKind, closeChooser: closeChooser, setupDone: setupDone, setupStep: setupStep, setSetup: setSetup, _circuit: circuitName, simulate: simulate, jump: jump, fastForward: fastForward, isBulk: isBulk, removeStaged: removeStaged, addStaged: addStaged, startSeason: startSeason, setPref: setPref, ingest: ingest, scrapedFor: scrapedFor, saveFromRaces: saveFromRaces, next: next, renderHome: renderHome, _state: state, _names: [], applyTheme: applyTheme
+    toggle: toggle, makeFinal: makeFinal, startSeries: startSeries, newSeason: newSeason, savePreset: savePreset, deletePreset: deletePreset, exportPresets: exportPresets, importPresets: importPresets, startFromSaved: startFromSaved, closeSummary: closeSummary, finishSeason: function(){ var C = root.GT7Career; if(C && C.holdSeason) C.holdSeason(false); endSeason(); }, reenter: reenter, reenterHtml: reenterHtml, openSeriesDialog: openSeriesDialog, closeSeries: closeSeries, startSeriesFrom: startSeriesFrom, apply: apply, applyStaged: applyStaged, scan: scan, toGrid: toGrid, setMe: setMe, replaceRound: replaceRound, recheck: recheck, addEntrant: addEntrant, openRace: openRace, goRace: goRace, raceStatusHtml: raceStatusHtml, mapEntrant: mapEntrant,
+    careerChanged: careerChanged, acceptLicense: acceptLicense, proposal: function(){ return state.proposal; }, showRules: showRules, fitListHtml: fitListHtml, useCar: useCar, buyCar: buyCar, pickCopy: pickCopy, cancelCopy: cancelCopy, closeRules: closeRules, manualRoster: manualRoster, applyRoster: applyRoster, fillSeats: fillSeats, seatSelectHtml: seatSelectHtml, catBoxHtml: catBoxHtml, startNext: startNext, pick: pick, togglePop: togglePop, openPop: openPop, racesBarHtml: racesBarHtml, pickRaceSeries: pickRaceSeries, enterLicense: enterLicense, enterHistoric: enterHistoric, acceptHist: acceptHist, activate: activate, armIconRepull: armIconRepull, nextLeague: nextLeague, seriesRoster: seriesRoster, newCareer: newCareer, setPlayer: setPlayer, chooseKind: chooseKind, closeChooser: closeChooser, simulate: simulate, jump: jump, fastForward: fastForward, isBulk: isBulk, removeStaged: removeStaged, addStaged: addStaged, mapStaged: mapStaged, replaceRosterWithScan: replaceRosterWithScan, startSeason: startSeason, setPref: setPref, ingest: ingest, scrapedFor: scrapedFor, saveFromRaces: saveFromRaces, next: next, renderHome: renderHome, _state: state, applyTheme: applyTheme
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })(typeof self !== 'undefined' ? self : this);

@@ -32,10 +32,12 @@
   // Seeded stand-in for Math.random(): the same (career, season, round, tag) gives the same sequence of rolls, so saving a round again (a corrected
   // finish, a re-sim) does not redraw which extras it brings. Another round is another seed, so a past decision never rules out a later one.
   // A test can pin every roll by setting GT7World.forceRoll to a number (or a function); real play never sets it.
+  // `retry` is raised only by the progress jump when it rewinds a league that closed without promotion: the same season would otherwise replay the same
+  // dice and miss again, so each try mixes its number into the seed. At 0 (all normal play) the seed text is exactly what it always was.
   function dice(tag, r){
     var F = root.GT7Flavor, a = A(), id = a.model && a.model.activeId ? a.model.activeId() : '', f = api.forceRoll;
     if(f != null) return typeof f === 'function' ? f : function(){ return f; };
-    return F && F.rng ? F.rng(id + '|' + a.curSeason + '|' + tag + '|' + r) : Math.random;
+    return F && F.rng ? F.rng(id + '|' + a.curSeason + '|' + tag + '|' + r + (api.retry ? '|try' + api.retry : '')) : Math.random;
   }
   var ROUND_CAP = 2;
   // list: a round's candidate messages, oldest-to-newest as generated. Keeps the first `cap` by (has a decision, then m._p, lower first,
@@ -323,5 +325,5 @@
     if(root.GT7Paddock && root.GT7Career && root.GT7Career.active()) try{ root.GT7Paddock.seasonStart(); }catch(e){ console.warn(e); }
   }
 
-  var api = root.GT7World = { afterRound: afterRound, finale: finale, planned: planned, isOver: isOver, isFinalRound: isFinalRound, seasonStart: seasonStart, cast: cast, makersFor: makersFor, pickWeighted: pickWeighted, courting: courting, limit: limit, seeded: seeded, dice: dice, forceRoll: null, ROUND_CAP: ROUND_CAP, engineerNote: engineerNote };
+  var api = root.GT7World = { afterRound: afterRound, finale: finale, planned: planned, isOver: isOver, isFinalRound: isFinalRound, seasonStart: seasonStart, cast: cast, makersFor: makersFor, pickWeighted: pickWeighted, courting: courting, limit: limit, seeded: seeded, dice: dice, forceRoll: null, retry: 0, ROUND_CAP: ROUND_CAP, engineerNote: engineerNote };
 })(typeof self !== 'undefined' ? self : this);

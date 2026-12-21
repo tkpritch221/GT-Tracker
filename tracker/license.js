@@ -6,7 +6,7 @@
  *   region      from the player's country code; a region with no championship at a tier falls back to its second region
  *   team rank   position of the team's first appearance in the championship's grid (first listed = best)
  *   team offer  a team reaches out when reputation >= REP_TOP x (1 - rank / (teams - 1)); the bottom team always does
- * Requires: gt-data.js.
+ * Requires: gt-data.js, util.js.
  */
 (function(root){
   var PREFIX = 'LIC:', REP_TOP = 45;
@@ -48,6 +48,33 @@
     return cs ? CIRCUIT_NAT[cs.country] || '' : '';
   }
 
+  // The cars a championship takes, as the same fit rule a league series carries (fit.js), so the pop-up and the Home hop-in list work one way for every kind of season.
+  // A fixed-car licence names its car as the sheet words it ("Stock Gr.4", "Porsche 911 GT3 RS '22", "F3-Spec Super Formula SF23"): a group or a model, resolved against the
+  // car list. A Historic grid takes the cars its own rows drive. Null when nothing can be said (the kart is not in a list of road cars, say).
+  var CAR_RULES = [
+    { re: /^Stock Gr\.4$/, rule: [{ f: 'grp', 'in': ['Gr.4'] }] },
+    { re: /^F3-Spec Super Formula/, rule: [{ f: 'name', re: '^SF19 Super Formula' }] },   // Formula 3 runs the SF19 pair, never the SF23 (the sheet's wording says SF23; the licence document says SF19)
+    { re: /Super Formula SF23/, rule: [{ f: 'name', re: '^SF23 Super Formula' }] },
+    { re: /Racing Kart$/, rule: [{ f: 'name', is: ['Racing Kart 125 Shifter'] }] },
+    { re: /^Porsche 911 GT3 RS \(992\) '22$/, rule: [{ f: 'name', is: ["911 GT3 RS (992) '22"] }] },
+    { re: /^Porsche 911 GT3 RS '22$/, rule: [{ f: 'name', is: ["911 GT3 RS (992) '22"] }] },
+    { re: /^Renault Clio '16$/, rule: [{ f: 'name', is: ["Clio R.S. 220 Trophy '16"] }] },
+    { re: /^Toyota Yaris '20$/, rule: [{ f: 'name', re: '^GR Yaris RZ .*\'20$' }] },
+    { re: /^Mazda Roadster '22$/, rule: [{ f: 'name', is: ["Roadster NR-A (ND) '22"] }] },
+    { re: /^Red Bull X2014 Junior$/, rule: [{ f: 'name', is: ['Red Bull X2014 Junior'] }] }
+  ];
+  function carRule(c){
+    var i, cars = [];
+    if(c.car){ for(i = 0; i < CAR_RULES.length; i++) if(CAR_RULES[i].re.test(c.car)) return CAR_RULES[i].rule; return null; }
+    (c.grid || []).forEach(function(g){ if(g.car && cars.indexOf(g.car) < 0) cars.push(g.car); });
+    return cars.length ? [{ f: 'name', is: cars }] : null;
+  }
+
+  // The car a championship lends with no pick needed: the one car its fit rule allows, else ''. (A class such as Gr.4 or the Super Formula pair asks the player to pick.)
+  function lentCar(c){
+    var rule = carRule(c), cars = (D().cars || []).filter(function(x){ return rule && rule.every(function(t){ return t.is ? t.is.indexOf(x[t.f]) >= 0 : t.re ? new RegExp(t.re).test(x[t.f]) : t['in'] ? t['in'].indexOf(x[t.f]) >= 0 : true; }); });
+    return cars.length === 1 ? cars[0].name : '';
+  }
   // The career engine's view of a championship: one league with one series.
   function pseudoLeague(id, seed, nat){
     nat = String(nat || '').toUpperCase();
@@ -61,9 +88,10 @@
     }
     var hist = !!(tier(c.tier) || {}).open;   // a Historic championship runs with the league rules; only a license is a test
     return { name: PREFIX + id, title: c.name, license: !hist, historic: hist, champ: id, tier: c.tier,
-      series: [{ code: id, name: c.name, restriction: c.car ? 'Car: ' + c.car : '', pp: null, note: c.startNote || '', payout: null,
-        perCircuit: c.perCircuit || 1, single: c.single || null, lens: c.lens || 0, defLen: c.defLen || 0,
-        races: races.map(function(r){ return { track: r.track, laps: r.laps, minutes: r.minutes || c.minutes || null, tod: r.tod, wx: null, rd: r.rd, leg: r.leg, alt: r.alt || null, altKey: r.altKey || null }; }) }] };
+      series: [{ code: id, name: c.name, restriction: c.car ? 'Car: ' + c.car : (c.rules && c.rules.restriction) || '', pp: (c.rules && c.rules.pp) || null, note: c.startNote || '', payout: null,
+        tire: (c.rules && c.rules.tire) || undefined, tireMax: (c.rules && c.rules.tireMax) || undefined, conditions: (c.rules && c.rules.conditions) || undefined, detail: (c.rules && c.rules.detail) || undefined,
+        rule: carRule(c) || undefined, setup: c.setup || undefined, classes: c.classes || null, perCircuit: c.perCircuit || 1, single: c.single || null, lens: c.lens || 0, defLen: c.defLen || 0,
+        races: races.map(function(r){ return { track: r.track, laps: r.laps, minutes: r.minutes || c.minutes || null, tod: r.tod, wx: 'Random', rd: r.rd, leg: r.leg, alt: r.alt || null, altKey: r.altKey || null }; }) }] };
   }
 
   // Cr: what the tier's license bonus is worth, and what a race winner takes (a twentieth of it).
@@ -71,7 +99,7 @@
   function raceWinCr(tierId){ return Math.round(bonusCr(tierId) / 20 / 100) * 100; }
 
   // ── Grid and teams ───────────────────────────────────────────────────────
-  function hash(str){ var h = 7; str = String(str); for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
+  var hash = (root.GT7Util || require('./util.js')).hash;
   function teamsOf(c){
     var out = [];
     (c.grid || []).forEach(function(g){ if(out.indexOf(g.team) < 0) out.push(g.team); });
@@ -176,7 +204,7 @@
     }).filter(Boolean);
   }
 
-  var api = { PREFIX: PREFIX, regionsFor: regionsFor, champ: champ, tier: tier, inTier: inTier, optionsFor: optionsFor, openEntry: openEntry,
+  var api = { lentCar: lentCar, PREFIX: PREFIX, regionsFor: regionsFor, champ: champ, tier: tier, inTier: inTier, optionsFor: optionsFor, openEntry: openEntry,
     pseudoLeague: pseudoLeague, bonusCr: bonusCr, raceWinCr: raceWinCr,
     hash: hash, teamsOf: teamsOf, minRep: minRep, offersFor: offersFor, buildField: buildField, isPlaceholder: isPlaceholder, ownTeam: ownTeam, rowOf: rowOf, asShown: asShown, continuity: continuity, withGuest: withGuest, multiEntry: multiEntry };
   root.GT7License = api;

@@ -143,10 +143,6 @@
   .pill{background:var(--bg3);border:1px solid var(--border2);color:var(--muted);border-radius:999px;padding:4px 12px;font-size:11px;cursor:pointer}
   .pill.active{background:var(--accent2);color:#000;border-color:var(--accent2)}
   /* Career panel */
-  .career-status{background:linear-gradient(135deg,var(--bg3) 0%,var(--bg4) 100%);border-radius:4px;padding:18px;border:1px solid var(--border);border-left:3px solid var(--accent);margin-bottom:16px}
-  .career-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
-  .career-team{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
-  .career-season{font-size:12px;color:var(--muted);margin-top:3px;letter-spacing:.3px}
   .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:2px;font-size:10px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;font-family:var(--font-display)}
   .badge-green{background:rgba(46,204,113,.12);color:var(--green);border:1px solid rgba(46,204,113,.25)}
   .badge-red{background:rgba(231,76,60,.12);color:var(--red);border:1px solid rgba(231,76,60,.25)}
@@ -233,12 +229,6 @@
   .prob-bar.elim{background:var(--dim)}
   .prob-pct{font-family:var(--font-display);font-size:13px;font-weight:700;text-align:right}
   .elim-tag{font-size:9px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;text-align:right;line-height:1.3}
-  .scenario-item{padding:10px 0;border-bottom:1px solid rgba(42,42,56,.5)}
-  .scenario-item:last-child{border-bottom:none}
-  .scenario-driver{font-family:var(--font-display);font-size:13px;font-weight:700;margin-bottom:4px}
-  .scenario-text{font-size:12px;color:var(--muted);line-height:1.6}
-  .scenario-text.clinched{color:var(--green);font-weight:600}
-  .scenario-text.impossible{color:var(--dim)}
 
   /* Driver rating grades */
   .grade{display:inline-block;width:22px;height:22px;border-radius:3px;font-family:var(--font-display);font-size:12px;font-weight:700;text-align:center;line-height:22px}
@@ -428,7 +418,7 @@
       </div>
       <div class="card">
         <div class="sec-header">
-          <div class="card-title">Driver Championship</div>
+          <div class="card-title" id="driver-card-title">Driver Championship</div>
           <div id="driver-tabs" class="tabs">
             <button class="tab active" onclick="filterDrivers('points')">Points</button>
             <button class="tab" onclick="filterDrivers('rating')">Rating</button>
@@ -437,10 +427,6 @@
         <div id="class-view-host" style="margin-bottom:8px"></div>
         <div id="series-pills" class="pill-row"></div>
         <div style="overflow-x:auto"><table class="tbl" id="driver-standings"></table></div>
-      </div>
-      <div class="card" id="constructor-card">
-        <div class="card-title">Team Championship</div>
-        <table class="tbl" id="team-standings"></table>
       </div>
     </div>
     <div class="st-col">
@@ -455,14 +441,9 @@
 
   <!-- Championship Probability -->
   <div class="card" style="margin-top:16px">
-    <div class="card-title">Championship Probability</div>
+    <div class="card-title" id="champ-prob-title">Championship Probability</div>
+    <div id="champ-prob-toggle"></div>
     <div id="champ-probability"></div>
-  </div>
-
-  <!-- Win Scenarios -->
-  <div class="card" style="margin-top:16px">
-    <div class="card-title">Win Scenarios — Top 5</div>
-    <div id="champ-scenarios"></div>
   </div>
 </div>
 
@@ -487,7 +468,8 @@
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <button class="btn-ghost" id="inbox-readall" onclick="readAll()" title="Mark every message in this tab as read">Read all</button>
-        <button class="btn-ghost" onclick="archiveRead()" title="Move every message you have read out of the inbox">Archive read</button>
+        <button class="btn-ghost" id="inbox-archread" onclick="archiveRead()" title="Move every message you have read out of the inbox">Archive read</button>
+        <button class="btn-ghost" id="inbox-delete" onclick="deleteArchive()" title="Delete every archived message that is not pinned" style="display:none">Delete archived</button>
         <button class="btn-ghost" id="inbox-arch-toggle" onclick="toggleArchive()"></button>
       </div>
     </div>
@@ -497,44 +479,6 @@
 
   <div id="gt-home-career"></div>
 
-  <!-- Player Identity (always visible) -->
-  <div class="grid-2" id="career-identity" style="margin-bottom:16px">
-    <div class="card">
-      <div class="card-title">Player identity</div>
-      <div style="margin-bottom:12px">
-        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px">Your name</label>
-        <input class="roster-input" id="player-name-input" placeholder="e.g. A.J. Marini" style="width:100%"
-          oninput="savePlayerName(this.value)">
-        <div style="font-size:11px;color:var(--dim);margin-top:4px">Used to auto-detect your driver slot each season</div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title">Your Championship</div>
-      <div id="career-standing-panel"></div>
-    </div>
-  </div>
-
-  <!-- Career Mode gated section -->
-  <div id="career-gated-section">
-
-    <!-- Status bar -->
-    <div class="career-status" id="career-status" style="margin-bottom:16px">
-      <div class="career-header" style="margin-bottom:12px">
-        <div>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:4px">YOUR TEAM</div>
-          <div class="career-team" id="career-team-name">Select your team...</div>
-          <div class="career-season" id="career-season-label">Season —</div>
-        </div>
-        <span class="badge badge-blue" id="career-driver-badge">Player</span>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" id="career-badges"></div>
-      <div id="career-team-panel"></div>
-    </div>
-
-    <!-- Pre-season briefing nudge (shown only when season not started) -->
-    <div id="preseason-briefing-nudge" style="display:none;margin-bottom:16px"></div>
-
-  </div><!-- end career-gated-section -->
 </div>
 
 <!-- ROSTER PAGE -->
@@ -585,8 +529,8 @@
   </div>
 
   <div class="card" style="margin-top:16px">
-    <div class="card-title">Season progress</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Jump to any point in the career. Going back clears what came after and takes its purses, prizes, and reputation out; going forward sims the rounds in between. Both ask first.</div>
+    <div class="card-title" id="roster-progress-title">Season progress</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px" id="roster-progress-help">Jump to any point in the career. Going back clears what came after and takes its purses, prizes, and reputation out; going forward sims the rounds in between. Both ask first.</div>
     <div style="display:flex;gap:8px;align-items:center" id="roster-progress"></div>
   </div>
 
@@ -628,12 +572,64 @@
 <!-- MANUAL PAGE -->
 <div class="page" id="page-manual">
   <div style="max-width:720px;margin:0 auto;padding-bottom:60px">
-    <div style="margin-bottom:28px">
-      <div style="font-size:20px;font-weight:700;font-family:var(--font-display);letter-spacing:.5px">Player Manual</div>
-      <div style="font-size:12px;color:var(--muted);margin-top:4px">A Gran Turismo 7 career companion</div>
-    </div>
 
-  <div class="card" style="margin-bottom:12px">
+
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">What This Is</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        GT Tracker keeps a career going alongside Gran Turismo 7 Custom Races. It watches your PS Remote Play window, reads the starting grid and each race's finishing order off the screen, and turns them into standings, garages, and a season, with you as one driver on a roster of real opponents. It runs entirely on your own computer. A career save file is a hierarchy of Career &gt; Season &gt; Series &gt; Round, with licenses, leagues, and preset Historic grids as the three types of Season.
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">Two Modes</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        <strong style="color:var(--text)">Integrale</strong> is the full career: a ladder of leagues and license tiers, funds, sponsors, media days, loans, and invitations to Historic grids. <strong style="color:var(--text)">Free play</strong> is just championship racing: you choose a grid (a Historic preset with your seat, or blank for the scan to fill) and how many races, and there is no money, license, or locked grid. Pick either when you start a career.
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">What Is Integrale</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        <a href="https://www.gtplanet.net/forum/threads/gran-turismo-integrale-a-gt7-custom-career-is-available-now.427221/" target="_blank" rel="noopener" style="color:var(--accent2);text-decoration:none">GT Integrale</a> is a custom Gran Turismo career: you start in the Beginner league and race up through the National, Professional, and Expert leagues and beyond, earning license tiers along the way. Purses and prizes pay for cars, sponsors and media days shape the story, and strong results open invitations to Historic grids. The league and license progression was created by <strong style="color:var(--text)">theufcveteran3</strong>; this app follows its series, rules, and tiers.
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">About Custom Races</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        Custom Race is the greatest feature in the franchise. It's somewhat hidden and riddled with nonintuitive hurdles to work around, and until Sophy 2.1 many of us didn't know how to use it properly.
+        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">What the AI can and can't do</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px">It still isn't perfect. Longer races and player under-/overcuts expose an underlying rubber-band system that favors the player. Non-Sophy AI (I call him Reggy, pronounced Reggie) cars only use 98% throttle, which demands the player self-downtune to compete fairly. The AI have no pit strategy, fuel maps above 1, or weather forecast, and cannot equip any nondefault tire compounds except RH. Still, by being aware of and working to minimize these issues, you can create beautiful, competitive single-player races to almost any specification (some cars can't be Sophy-driven).</div></details>
+        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">Must-know tips</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px"><ul style="margin:6px 0 0;padding-left:20px"><li>Professional AI.</li><li>Boost = Weak for the best contest; Boost Off for better payouts.</li><li>Balance grids using power/weight ratio (primarily) and PP (secondarily).</li><li>Grid starts can lead to good 2x2 opening laps.</li><li>Right on the D-pad skips through the Weather dropdown list faster.</li><li>Force Sophy to drive incompatible cars by driving that car yourself (pre-save the grid elsewhere).</li><li>Swap your tune sheet in the pre-race lobby against Reggy (see below "User" comments).</li><li>AI will use the softer between RH and their default tire, no other tunesheet tires will apply. As a wet track dries, AI will equip RS tires, and will have these and IM/W even if you don't buy them for the car.</li><li>Consider an overtuned "rabbit" pace car (e.g. safety car, Red Bull, Tomahawk; name it "Leaderboard:") to run ahead of the pack and snap the rubber-band. GT Tracker spots this car in slot 1 and sets it aside automatically.</li></ul></div></details>
+        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">A Case for Reggy: the "User" tune sheet</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px">The game assesses payout and relative AI difficulty from the PP difference between your current tune and those of the AI drivers <em>at the time of launching the race</em>. You can use that to ensure a fair contest against the non-Sophy AI, to increase payouts, or to add your own handicap against Sophy.<br><br>Duplicate your tune sheet and slightly lower the duplicate's power to create what I call the "User" tune sheet (in replica grids, it helps to give every car an "AI" and a "User" tune in case you want to hop into a different car). <strong style="color:var(--text)">Only flip to it after loading up the race.</strong> To create the "User" tune for each car, drop the power restrictor by 5-10 points and (optionally) lower the transmission top speed by 10 kph to make up for your loss in acceleration. It can vary by track and car, so make it your own beyond this baseline. And remember to flip back to the original tune sheet once you're done.<br><br>The reason for doing this is to counteract the "drives at 98% throttle after turn 1" 'bug' afflicting Reggy (not Sophy), to bring your car down to the level of the grid, instead of running with the advantage the game's programming provides the player. I often run a test lap to compare compatible top speeds on the main straight. You lose corner-exit oomph by doing this, hence the gear-shortening, otherwise you get 'samey' racing where you can ONLY pass the otherwise-overpowered opposing cars in that one section of track where the AI struggles.</div></details>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">The Gameplay Loop</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        1. Set up your custom grid in-game, refer to the <strong style="color:var(--text)">Standings</strong> tab for scripted play modes.<br>2. To begin a series, open the Change Grid Order screen in Race Settings in-game, press <strong style="color:var(--text)">Scan</strong> in the app (see "The Watcher" below), scroll through the list in-game, then press <strong style="color:var(--text)">Done</strong> in the app to scan, override, and confirm your grid. Later rounds in the same series reuse the same grid and skip this step.<br>3. Use the <strong style="color:var(--text)">Races</strong> tab for circuit, race length, weather, etc. Race Settings. Run the race in-game.<br>4. Scroll through the end-of-race results table in-game, then continue to the post-race screen.<br>5. The finishing positions should land in the grid on their own. If they do not (usually because PS Remote Play disconnected mid-race), press <strong style="color:var(--text)">Scan</strong>/<strong style="color:var(--text)">Done</strong> again and scroll the post-race results table to capture them.<br>6. Adjust anything by hand, then save the round with <strong style="color:var(--text)">Race report</strong> or <strong style="color:var(--text)">Next race</strong>.<br>7. Enjoy GT Tracker's career sim in the app, between races!
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:8px">The Watcher</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8">
+        This feature captures the PS Remote Play window and reads the screen on your own computer, nothing leaves your machine. <strong style="color:var(--text)">Scanning</strong> is how a grid screen gets into the app: press <strong style="color:var(--text)">Scan</strong>, scroll the list in the game, then press <strong style="color:var(--text)">Done</strong>. The scanner reads two things: the pre-race grid (names, nationalities, and cars from Change Grid Order, which fill the roster and each driver's garage) and the post-race results (either of the two end-of-race screens). If a read looks off, correct it in the review table before persisting, or simply scan it again. The Watcher works on Mac today, only.
+      </div>
+    </div>
+    <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:24px">GT Tracker · see Credits</div>
+  </div>
+</div>
+
+<div class="page" id="page-settings">
+  <div style="margin-bottom:20px">
+    <div style="font-size:18px;font-weight:700">Settings</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:2px">Runs locally with no AI and no API key. It needs your network only for PS Remote Play.</div>
+  </div>
+
+  
+
+  
+
+  <div id="gtw-root"></div>
+
+  <div class="card" style="margin-bottom:16px">
     <div class="sec-header">
       <div class="card-title" id="pts-card-title">Points System</div>
       <button class="btn-ghost" id="pts-edit-btn" onclick="togglePtsEdit()">Edit</button>
@@ -654,62 +650,6 @@
       </div>
     </div>
   </div>
-
-
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">What This Is</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        GT Tracker keeps a career going alongside Gran Turismo 7 Custom Races. It watches your PS Remote Play window, reads the starting grid and each race's finishing order off the screen, and turns them into standings, garages, and a season, with you as one driver on a roster of real opponents. It runs entirely on your own computer. A career save file is a hierarchy of Career &gt; Season &gt; Series &gt; Round, with licenses, leagues, and preset Historic grids as the three types of Season.
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">Two Modes</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        <strong style="color:var(--text)">Integrale</strong> is the full career: a ladder of leagues and license tiers, funds, sponsors, media days, loans, and invitations to Historic grids. <strong style="color:var(--text)">Free play</strong> is just championship racing: you choose a grid (a Historic preset with your seat, or blank for the scan to fill) and how many races, and there is no money, license, or locked grid. Pick either when you start a career.
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">What Is Integrale</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        <a href="https://www.gtplanet.net/forum/threads/gran-turismo-integrale-a-gt7-custom-career-is-available-now.427221/" target="_blank" rel="noopener" style="color:var(--accent2);text-decoration:none">GT Integrale</a> is a custom Gran Turismo career: you start in the Beginner league and race up through the National, Professional, and Expert leagues and beyond, earning license tiers along the way. Purses and prizes pay for cars, sponsors, and media days shape the story, and strong results open invitations to Historic grids. The league and license progression was created by <strong style="color:var(--text)">theufcveteran3</strong>; this app follows its series, rules, and tiers.
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">About Custom Races</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        Custom Race is the greatest feature in the franchise. It's somewhat hidden and riddled with nonintuitive hurdles to work around, and until Sophy 2.1 many of us didn't know how to use it properly.
-        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">Must-know tips</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px"><ul style="margin:6px 0 0;padding-left:20px"><li>Professional AI.</li><li>Boost = Weak for the best contest; Boost Off for better payouts.</li><li>Balance grids using power/weight ratio (primarily) and PP (secondarily).</li><li>Grid starts can lead to good 2x2 opening laps.</li><li>Right on the D-pad skips through the Weather dropdown list faster.</li><li>Force Sophy to drive incompatible cars by driving that car yourself (pre-save the grid elsewhere).</li><li>Swap your tune sheet in the pre-race lobby against Reggy (see below "User" comments).</li><li>AI tuning sheet tires: Default or RH only (they will have IM/W even if you don't buy). The AI will equip RS after a pit stop on a drying track, even if you don't buy.</li><li>Consider an overtuned "rabbit" (e.g. safety car, Red Bull, Tomahawk; name it "Leaderboard:") to run ahead of the pack and snap the rubber-band. GT Tracker spots this car in slot 1 and sets it aside automatically.</li></ul></div></details>
-        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">What the AI can and can't do</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px">It still isn't perfect. Longer races and player under-/overcuts expose an underlying rubber-band system that favors the player. Non-Sophy AI (I call him Reggy, pronounced Reggie) cars only use 98% throttle, which demands the player self-downtune to compete fairly. The AI have no pit strategy, fuel maps above 1, or weather forecast, and cannot equip any nondefault tire compounds except RH. Still, by being aware of and working to minimize these issues, you can create beautiful, competitive single-player races to almost any specification (some cars can't be Sophy-driven).</div></details>
-        <details class="gtw-collapse" style="margin-top:10px"><summary style="cursor:pointer;color:var(--text);font-weight:600">A Case for Reggy: the "User" tune sheet</summary><div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:6px">The game assesses payout and relative AI difficulty from the PP difference between your current tune and those of the AI drivers <em>at the time of launching the race</em>. You can use that to ensure a fair contest against the non-Sophy AI, to increase payouts, or to add your own handicap against Sophy.<br><br>Duplicate your tune sheet and slightly lower the duplicate's power to create what I call the "User" tune sheet (in replica grids, it helps to give every car an "AI" and a "User" tune in case you want to hop into a different car). <strong style="color:var(--text)">Only flip to it after loading up the race.</strong> To create the "User" tune for each car, drop the power restrictor by 5-10 points and (optionally) lower the transmission top speed by 10 kph to make up for your loss in acceleration. It can vary by track and car, so make it your own beyond this baseline. And remember to flip back to the original tune sheet once you're done.<br><br>The reason for doing this is to counteract the "drives at 98% throttle after turn 1" 'bug' afflicting Reggy (not Sophy), to bring your car down to the level of the grid, instead of running with the advantage the game's programming provides the player. I often run a test lap to compare compatible top speeds on the main straight. You lose corner-exit oomph by doing this, hence the gear-shortening, otherwise you get 'samey' racing where you can ONLY pass the otherwise-overpowered opposing cars in that one section of track where the AI struggles.</div></details>
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">The Custom Race Loop</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        1. Use the <strong style="color:var(--text)">Standings</strong> tab to get your custom grid. Set this up in-game.<br>2. To begin a series, open the Change Grid Order screen in Race Settings, press <strong style="color:var(--text)">Scan</strong> in the app (see "The Watcher" below), scroll through the list in-game, then press <strong style="color:var(--text)">Done</strong> in the app to scan, override, and confirm your grid. Later rounds in the same series reuse the same grid and skip this step.<br>3. Use the <strong style="color:var(--text)">Races</strong> tab for circuit, race length, weather, etc. Race Settings. Run the race in-game.<br>4. Scroll through the end-of-race results table in-game, then continue to the post-race screen.<br>5. The finishing positions should land in the grid on their own. If they do not (usually because PS Remote Play disconnected mid-race), press <strong style="color:var(--text)">Scan</strong>/<strong style="color:var(--text)">Done</strong> again and scroll the post-race results table to capture them.<br>6. Adjust anything by hand, then save the round with <strong style="color:var(--text)">Race report</strong> or <strong style="color:var(--text)">Next race</strong>.<br>7. Enjoy GT Tracker's career sim in the app, between races!
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:8px">The Watcher</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.8">
-        The watcher captures the PS Remote Play window and reads the screen on your own computer, nothing leaves your machine. <strong style="color:var(--text)">Scanning</strong> is how a grid screen gets into the app: press <strong style="color:var(--text)">Scan</strong>, scroll the list in the game (keep a couple of rows overlapping), then press <strong style="color:var(--text)">Done, review</strong>. The scanner reads two things: the grid (names, nationalities, and cars from Change Grid Order, which fill the roster and each driver's garage) and the results (either of the two end-of-race screens). If a read looks off, correct it in the review table before persisting. The Watcher works on Mac today; on Windows the app runs without it until Windows text recognition is built, so enter grids and results by hand.
-      </div>
-    </div>
-    <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:24px">GT Tracker · see Credits</div>
-  </div>
-</div>
-
-<div class="page" id="page-settings">
-  <div style="margin-bottom:20px">
-    <div style="font-size:18px;font-weight:700">Settings</div>
-    <div style="font-size:12px;color:var(--muted);margin-top:2px">Runs locally with no AI and no API key. It needs your network only for PS Remote Play.</div>
-  </div>
-
-  
-
-  
-
-  <div id="gtw-root"></div>
 
   <div class="card" style="margin-bottom:16px">
     <div style="display:flex;align-items:center;justify-content:space-between">
@@ -746,13 +686,6 @@
         <button class="btn" onclick="confirmAddSeason()">Create</button>
         <button class="btn-ghost" onclick="toggleNewSeasonForm()">Cancel</button>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-        <span style="font-size:11px;color:var(--muted);white-space:nowrap">Copy roster from:</span>
-        <select class="season-sel" id="new-season-copy-from" style="flex:1;font-size:12px" onchange="updateCopyFromInfo()">
-          <option value="">— blank season —</option>
-        </select>
-        <span id="new-season-copy-info" style="font-size:11px;color:var(--dim)"></span>
-      </div>
       <div id="new-season-err" style="font-size:11px;color:var(--red);margin-top:4px;display:none"></div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:4px">
@@ -768,6 +701,8 @@
 <script src="tracker/util.js"></script>
 <script src="tracker/prefs.js"></script>
 <script src="tracker/schema.js"></script>
+<script src="tracker/squeeze.js"></script>
+<script src="tracker/pieces.js"></script>
 <script src="tracker/store.js"></script>
 <script src="tracker/scrape-core.js"></script>
 <script src="tracker/fit.js"></script>
@@ -778,7 +713,7 @@
 <script src="tracker/gt-data.js"></script>
 <script src="tracker/historic-data.js"></script>
 <script src="tracker/weather.js"></script>
-<script src="tracker/importer.js"></script>
+<script src="tracker/presets.js"></script>
 <script src="tracker/files.js"></script>
 <script src="tracker/license.js"></script>
 <script src="tracker/bridge.js"></script>
@@ -787,16 +722,26 @@
 <script src="tracker/portraits-data.js"></script>
 <script src="tracker/rivals-data.js"></script>
 <script src="tracker/carryover.js"></script>
+<script src="tracker/offers.js"></script>
 <script src="tracker/flavor.js"></script>
 <script src="tracker/career.js"></script>
 <script src="tracker/paddock.js"></script>
 <script src="tracker/world.js"></script>
 <script>
-const APP_VERSION = 'v0.3';   // shown on the title screen; bump it with each build so a cached page is easy to spot
+const APP_VERSION = 'v0.4';   // shown on the title screen; bump it with each build so a cached page is easy to spot
 document.getElementById('splash-ver').textContent = APP_VERSION;
 let POINTS = GT7Data.points.slice();
 // The app's one data layer: every season and career row lives in the career documents, read and written through the Model.
-const Model = GT7Model.make(GT7Store.make(GT7Store.localBackend(localStorage), () => window.GT7Data), (cal, pos, field) => GT7Career.payoutFor(cal, pos, field));
+// A refused write (the browser's roughly 5 MB per site is full) must never look like nothing happened: say so, at most every few seconds. The Storage card on
+// Settings shows how much is used.
+let _saveWarned = 0;
+function warnRefused(e){
+  console.error('[save] refused', e);
+  if(Date.now() - _saveWarned < 5000) return;
+  _saveWarned = Date.now();
+  showToast(e && e.name === 'QuotaExceeded' ? 'Not saved: the browser storage is full. Export a backup in Settings, then delete careers you no longer need.' : 'Not saved: ' + (e && e.message || 'unknown error'), 'var(--red)');
+}
+const Model = GT7Model.make(GT7Store.make(GT7Store.localBackend(localStorage), () => window.GT7Data, warnRefused), (cal, pos, field) => GT7Career.payoutFor(cal, pos, field));
 // Screen state (setup step, scanned flags, staged grid) belongs to one career: season labels repeat across careers.
 GT7Prefs.ui.scopeBy(() => Model.activeId());
 // Race settings (season type, class counts, car rules) are one object per season.
@@ -919,14 +864,9 @@ function loadState(){
 
 function getSeason(){ return DATA.seasons[curSeason]; }
 // The display name typed in Settings (blank when none): the one place it is read or written.
-function playerNameSetting(val){
-  if(val === undefined) return GT7Prefs.settings.get('player_name', '');
-  GT7Prefs.settings.set('player_name', val.trim() || null);
-}
 function getPlayerDisplayName(){
-  // Returns the display name to show in place of the roster slot name for the player.
-  // Falls back to the roster slot name if no custom name is set.
-  const stored = playerNameSetting();
+  // The player's name is the career's own (Career settings, "Me"); the roster seat's name is the fallback.
+  const stored = window.GT7Career ? GT7Career.player().name : '';
   if(stored) return stored;
   const s = getSeason();
   return playerDriverIdx !== null ? (s.drivers[playerDriverIdx]||{}).name||'' : '';
@@ -947,12 +887,6 @@ function getTeamTotal(teamName, drivers){
   return total;
 }
 const norm = GT7Util.fold;   // team and driver name matching: the same key the model uses
-function posLabel(i){
-  if(i===0) return '1st';
-  if(i===1) return '2nd';
-  if(i===2) return '3rd';
-  return (i+1)+'th';
-}
 function teamClass(t){ return window.GT7Bridge ? GT7Bridge.teamClass(t) : 't-default'; }
 
 // ---- INIT ----
@@ -1043,10 +977,6 @@ function setSeasonSort(mode){
   renderSeasons();
 }
 
-// A season is "ended" once the player has acknowledged its final result with the End season button. Ended seasons stay
-// viewable (standings, history) but are no longer the season being played, so they never carry the "active" badge even
-// while they are still the one loaded. Resetting the season reopens it.
-function isSeasonEnded(y){ return Model.isOver(y); }
 function endSeason(y){
   Model.setOver(y, true);
   showPage('seasons');
@@ -1276,34 +1206,7 @@ function toggleNewSeasonForm(){
     const inp = document.getElementById('new-season-input');
     if(inp){ inp.value=''; inp.focus(); }
     document.getElementById('new-season-err').style.display = 'none';
-    // Populate copy-from dropdown with all existing seasons
-    const copyFrom = document.getElementById('new-season-copy-from');
-    if(copyFrom){
-      copyFrom.innerHTML = '<option value="">— blank season —</option>';
-      Object.keys(DATA.seasons).forEach(function(y){
-        const o = document.createElement('option');
-        o.value = y;
-        const s = DATA.seasons[y];
-        const races = (s.calendar||[]).length;
-        const done = (s.calendar||[]).filter(function(_,i){ return GT7Util.roundDone(s, i); }).length;
-        o.textContent = y + ' (' + s.drivers.length + ' drivers, ' + done + '/' + races + ' races)';
-        copyFrom.appendChild(o);
-      });
-    }
-    const info = document.getElementById('new-season-copy-info');
-    if(info) info.textContent = '';
   }
-}
-
-function updateCopyFromInfo(){
-  const copyFrom = document.getElementById('new-season-copy-from');
-  const info = document.getElementById('new-season-copy-info');
-  if(!copyFrom || !info) return;
-  const key = copyFrom.value;
-  if(!key){ info.textContent = ''; return; }
-  const s = DATA.seasons[key];
-  if(!s){ info.textContent = ''; return; }
-  info.textContent = s.teams.length + ' teams \xb7 ' + (s.calendar||[]).length + ' rounds \xb7 scores zeroed';
 }
 
 function confirmAddSeason(){
@@ -1314,35 +1217,9 @@ function confirmAddSeason(){
   const showErr = msg => { err.textContent=msg; err.style.display=''; };
   if(!key){ showErr('Career name cannot be empty.'); return; }
 
-  const copyFromSel = document.getElementById('new-season-copy-from');
-  const copyKey = copyFromSel ? copyFromSel.value : '';
-
-  if(copyKey && DATA.seasons[copyKey]){
-    const src = DATA.seasons[copyKey];
-    const rounds = (src.calendar||[]).length;
-    const from = Model.career(copyKey);
-    saveState();   // keep the career being left; the screens then hold the new one
-    Model.addCareer(key, { name: key, kind: from.kind, player: from.player }, { points_table: Model.points(copyKey), race_settings: Model.raceSettings(copyKey) });
-    loadSeasons();
-    DATA.seasons[key] = {
-      drivers: src.drivers.map(function(d){ return { name: d.name, team: d.team, scores: Array(rounds).fill(0) }; }),
-      teams: src.teams.map(function(t){ return { name: t.name, points: 0, tier: t.tier||5, sponsor: t.sponsor||'' }; }),
-      calendar: (src.calendar||[]).map(function(r){ return Object.assign({}, r); })
-    };
-    showToast('\u2713 Season "' + key + '" created \u2014 copied from ' + copyKey);
-  } else {
-    // a brand-new career: ask Integrale or free play first (the bridge creates it)
-    toggleNewSeasonForm();
-    GT7Bridge.chooseKind(key);
-    return;
-  }
-
-  saveState();
-  rebuildSeasonDropdown();
+  // A new career is always Integrale or free play, chosen in the bridge's dialog; moving a career between files is Export and Import.
   toggleNewSeasonForm();
-  // Switch to the new season so the dropdown and app state are in sync
-  changeSeason(key);
-  renderSeasons();
+  GT7Bridge.chooseKind(key);
 }
 
 // showPageById() removed — it never called the per-page render functions
@@ -1355,13 +1232,6 @@ function confirmAddSeason(){
 function autoDetectPlayer(){
   // The player's seat is the one held by the career's player driver; null until a saved roster has them.
   playerDriverIdx = Model.has(curSeason) ? Model.playerSlot(curSeason) : null;
-}
-
-function savePlayerName(val){
-  playerNameSetting(val);
-  // Player name is display-only; it does not affect which roster slot the player occupies.
-  renderCareer();
-  renderStandings();
 }
 
 function showPage(id, evt){
@@ -1377,9 +1247,8 @@ function showPage(id, evt){
   if(id==='races') renderRaces();
   if(id==='career'){ renderCareer(); }
   if(id==='roster') renderRoster();
-  if(id==='manual') renderPtsScale();
   if(id==='seasons') renderSeasons();
-  if(id==='settings'){ renderSettings(); if(window.GT7Bridge) GT7Bridge.render(); }
+  if(id==='settings'){ renderPtsScale(); renderSettings(); if(window.GT7Bridge) GT7Bridge.render(); }
   // credits page is static; only its photo list is built, when the section is opened
 }
 // One line per credited photo (driver, photographer, license, link to the Commons file page), built from the data so it cannot drift from it.
@@ -1403,7 +1272,6 @@ function sortBy(col){
   renderStandings();
 }
 function filterDrivers(f){ driverFilter=f; document.querySelectorAll('#driver-tabs .tab').forEach(t=>t.classList.remove('active')); event.target.classList.add('active'); renderStandings(); }
-
 function render(){
   rebuildSeasonDropdown();  // Always keep dropdown in sync with curSeason
   renderStandings();
@@ -1585,12 +1453,6 @@ function renderStandings(){
       + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === _classView ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>';
   })();
 
-  // For multiclass, filter to player's class only
-  const teamsFiltered = _playerClass
-    ? s.teams.filter(function(t){ return (t.teamClass || defaultClass()) === _playerClass; })
-    : s.teams;
-  const teams=[...teamsFiltered].map(t=>({...t, computed:getTeamTotal(t.name,s.drivers)})).sort((a,b)=>b.computed-a.computed);
-
   // Single sorted driver list — corrects player total from personal tracker
   // For multiclass, only show player's class
   const personalTotalForStandings = getPlayerPersonalTotal();
@@ -1608,6 +1470,7 @@ function renderStandings(){
   driversForTable.forEach(function(d){ d.series = window.GT7Career ? GT7Career.pointsIn(d._idx, rounds) : d.total; });
   driversForTable.sort(function(a,b){ return b.series - a.series || b.total - a.total || a._idx - b._idx; });
   driversForTable.forEach(function(d, i){ d._rank = i + 1; });   // the championship rank stays put when the table is re-sorted
+  { const bySeason = [...driversForTable].sort(function(a, b){ return b.total - a.total || b.series - a.series || a._idx - b._idx; }); bySeason.forEach(function(d, i){ d._seasonRank = i + 1; }); }
 
   // Count completed races
   const totalRoundsStandings = (s.calendar||[]).length || 1;
@@ -1623,11 +1486,13 @@ function renderStandings(){
   document.getElementById('stat-progress').textContent=`${racesDone + priorRaces} of ${totalRoundsStandings + priorRaces} races completed`;
   document.getElementById('progress-bar').style.width=((racesDone + priorRaces)/(totalRoundsStandings + priorRaces)*100)+'%';
 
+  // Team is flavor only: a column after the driver's name, wherever the drivers have real teams (not a one-make season, where every entry is its own).
+  const _showTeam = !isOneMake() && (s.drivers || []).some(d => d.team && norm(d.team) !== norm(d.name));
   const leader=driversForTable[0];
   const leaderIsPlayer = leader && leader._idx === playerDriverIdx;
   const leadPts = leader ? (SV ? leader.series : leader.total) : 0;   // the leader of the series on view, with its points
   document.getElementById('stat-leader').textContent=leadPts>0?(leaderIsPlayer?getPlayerDisplayName():leader.name):'—';
-  document.getElementById('stat-leader-sub').textContent=leadPts>0?`${leadPts} pts` + (SOLO ? '' : ` · ${leader.team}`):(SV ? 'Series not started' : 'Season not started');
+  document.getElementById('stat-leader-sub').textContent=leadPts>0?`${leadPts} pts` + (_showTeam && leader.team ? ` · ${leader.team}` : ''):(SV ? 'Series not started' : 'Season not started');
 
   let dhtml = '';
   if(driverFilter === 'rating'){
@@ -1638,7 +1503,7 @@ function renderStandings(){
       const r = ratings[ratingKey] || { grade: '—', avgGain: 0, races: 0, score: 0 };
       return { ...d, grade: r.grade, avgGain: r.avgGain, raceCount: r.races, score: r.score };
     }).sort(function(a,b){ return b.score - a.score; });
-    dhtml = '<thead><tr><th class="pos">#</th><th>Driver</th>' + (SOLO ? '' : '<th>Team</th>') + '<th style="text-align:center">Rating</th><th class="pts">Avg ±</th><th class="pts">Races</th></tr></thead><tbody>';
+    dhtml = '<thead><tr><th class="pos">#</th><th>Driver</th>' + (_showTeam ? '<th style="min-width:240px">Team</th>' : '') + '<th style="text-align:center">Rating</th><th class="pts">Avg ±</th><th class="pts">Races</th></tr></thead><tbody>';
     rated.forEach(function(d, i){
       const isPlayer = d._idx === playerDriverIdx;
       const isAplus = !isPlayer && isAplusDriver(d.name);
@@ -1651,7 +1516,7 @@ function renderStandings(){
       dhtml += driverRowOpen(d, SEL);
       dhtml += '<td class="pos">' + (i+1) + '</td>';
       dhtml += '<td>' + (isPlayer ? getPlayerDisplayName() : standingsName(d.name)) + (isPlayer ? ' <span class="player-tag">YOU</span>' : '') + '</td>';
-      if(!SOLO) dhtml += '<td><span class="team-badge ' + teamClass(d.team) + '">' + d.team + '</span>'+ '</td>';
+      if(_showTeam) dhtml += '<td style="color:var(--muted);min-width:240px">' + standingsName(d.team) + '</td>';
       dhtml += '<td style="text-align:center">' + gradeHtml + '</td>';
       dhtml += '<td class="pts" style="font-size:12px;color:' + (d.avgGain >= 0 ? 'var(--green)' : 'var(--red)') + '">' + gainStr + '</td>';
       dhtml += '<td class="pts" style="color:var(--muted);font-size:12px">' + (d.raceCount || '—') + '</td>';
@@ -1677,19 +1542,19 @@ function renderStandings(){
       }
       document.getElementById('series-pills').innerHTML = !SV ? '' : SV.codes.map(function(code){
         const se = GT7Career.seriesByCode(code), on = code === SV.shown;
-        return '<button class="pill' + (on ? ' active' : '') + '" onclick="pickSeries(\'' + code + '\')">' + (se ? se.name : code) + (code === SV.cur ? ' (current)' : '') + '</button>';
+        return '<button class="pill' + (on ? ' active' : '') + '" onclick="pickSeries(\'' + code + '\')">' + (se ? se.short || se.name : code) + (code === SV.cur ? ' (current)' : '') + '</button>';
       }).join('');
     }
-    dhtml = '<thead><tr><th class="pos">#</th><th>Driver</th>' + (SOLO ? '' : '<th>Team</th>') + ('' + sortTh('season', 'Season') + sortTh('series', 'Series') + rounds.map(function(r, k){ const cal = s.calendar[r] || {}; return sortTh(r, 'R' + (k+1), cal.track || ''); }).join('')) + '</tr></thead><tbody>';
+    dhtml = '<thead><tr><th class="pos">#</th><th>Driver</th>' + (_showTeam ? '<th style="min-width:240px">Team</th>' : '') + ('' + sortTh('season', 'Season') + sortTh('series', 'Series') + rounds.map(function(r, k){ const cal = s.calendar[r] || {}; return sortTh(r, 'R' + (k+1), cal.track || ''); }).join('')) + '</tr></thead><tbody>';
     const snap = CAREER && CAREER.snapshotOf(curSeason), moved = {};
     if(snap) snap.table.forEach(function(e){ moved[e.name] = e.promoted ? '<span title="Promoted" style="color:var(--green)"> ▲</span>' : '<span title="Not promoted" style="color:var(--red)"> ▼</span>'; });
     driversForTable.forEach(function(d, i){
-      const rk = d._rank || i + 1, posC = rk===1?'pos-1':rk===2?'pos-2':rk===3?'pos-3':'';
+      const rk = (lbSort && lbSort.col === 'season' ? d._seasonRank : d._rank) || i + 1, posC = rk===1?'pos-1':rk===2?'pos-2':rk===3?'pos-3':'';
       const isPlayer = d._idx === playerDriverIdx;
       dhtml += driverRowOpen(d, SEL);
-      dhtml += '<td class="pos ' + posC + '">' + (d._rank || i+1) + '</td>';
+      dhtml += '<td class="pos ' + posC + '">' + rk + '</td>';
       dhtml += '<td style="white-space:nowrap">' + (isPlayer ? getPlayerDisplayName() : standingsName(d.name)) + (isPlayer ? ' <span class="player-tag">YOU</span>' : (CAREER ? CAREER.scanTag(d.name, SV && SV.shown, SV && SV.shown === SV.cur) : '')) + (moved[d.name] || '') + (_showClassCol ? ' <span style="font-size:10px;color:var(--muted)">' + classLabel(getTeamClass(d.team)) + '</span>' : '') + '</td>';
-      if(!SOLO) dhtml += '<td><span class="team-badge ' + teamClass(d.team) + '">' + d.team + '</span></td>';
+      if(_showTeam) dhtml += '<td style="color:var(--muted);min-width:240px">' + standingsName(d.team) + '</td>';
       {
         dhtml += '<td class="pts" style="color:var(--muted)">' + d.total + '</td><td class="pts ' + posC + '">' + d.series + '</td>';
         const pos = s.drivers[d._idx].positions || [];
@@ -1700,23 +1565,7 @@ function renderStandings(){
     dhtml += '</tbody>';
   }
   document.getElementById('driver-standings').innerHTML=dhtml;
-  
-  // Team table
-  let thtml='<thead><tr><th class="pos">#</th><th>Team</th><th class="pts">Pts</th></tr></thead><tbody>';
-  teams.forEach((t,i)=>{
-    const posC=i===0?'pos-1':i===1?'pos-2':i===2?'pos-3':'';
-    thtml+=`<tr>
-      <td class="pos ${posC}">${i+1}</td>
-      <td>${t.name}</td>
-      <td class="pts ${posC}">${t.computed}</td>
-    </tr>`;
-  });
-  thtml+='</tbody>';
-  document.getElementById('team-standings').innerHTML=thtml;
-  // One-make: every driver has their own numbered entry, so the constructor
-  // table is just the driver table again. Hide it rather than show a duplicate.
-  const _ctorCard = document.getElementById('constructor-card');
-  if(_ctorCard) _ctorCard.style.display = isOneMake() ? 'none' : '';
+
   if(window.GT7Career) GT7Career.renderProfile();
   renderChampionshipProbability();
 }
@@ -1745,37 +1594,23 @@ function getStartGrid(r){
   const s=getSeason();
   const drivers=s.drivers;
 
-  // Grid is locked at save time (not on open).
-  // Only restore the locked grid if this round already has saved results.
-  const roundDone = GT7Util.roundDone(s, r);
-  if(roundDone){
-    const order = roundField(r, 'grid');
-    if(order){
-      {
-        const grid = order.map((idx, pos) => ({
-          ...drivers[idx],
-          idx,
-          gridPos: pos + 1,
-          group: pos < 10 ? 'top' : 'bottom'
-        }));
-        if(playerDriverIdx !== null){
-          const pe = grid.find(d => d.idx === playerDriverIdx);
-          if(pe) pe.isPlayer = true;
-        }
-        const playerEntry = grid.find(d => d.isPlayer);
-        const playerStart = playerEntry ? playerEntry.gridPos : 10;
-        return {grid, playerStart};
-      }
+  // A round's starting order is stored the moment it is fixed: when the player presses Start (dismissBriefing), or when the round is
+  // saved. From then on this stored order is the only one the app knows for the round. Nothing a scan reads can move it.
+  const order = roundField(r, 'grid');
+  if(order){
+    const grid = order.map((idx, pos) => ({
+      ...drivers[idx],
+      idx,
+      gridPos: pos + 1,
+      group: pos < 10 ? 'top' : 'bottom'
+    }));
+    if(playerDriverIdx !== null){
+      const pe = grid.find(d => d.idx === playerDriverIdx);
+      if(pe) pe.isPlayer = true;
     }
-  }
-
-  // A scanned starting order (the Change Grid Order list read in game) is the grid: the Races tab, the saved round and the race report all use it.
-  const _scan = window.GT7Bridge && GT7Bridge.scannedOrder ? GT7Bridge.scannedOrder() : null;
-  if(_scan){
-    const grid = _scan.map((idx, pos) => ({ ...drivers[idx], idx, gridPos: pos + 1, group: pos < 10 ? 'top' : 'bottom' }));
-    if(playerDriverIdx !== null){ const pe = grid.find(d => d.idx === playerDriverIdx); if(pe) pe.isPlayer = true; }
-    const pl = grid.find(d => d.isPlayer);
-    return { grid, playerStart: pl ? pl.gridPos : 10, fromScan: true };
+    const playerEntry = grid.find(d => d.isPlayer);
+    const playerStart = playerEntry ? playerEntry.gridPos : 10;
+    return {grid, playerStart};
   }
 
   // Check in-memory cache first — keeps grid stable while player navigates around
@@ -1843,6 +1678,12 @@ function getStartGrid(r){
       if(isMulticlass()){ const by={}; entries.forEach(e=>{ (by[clsOf(e)]=by[clsOf(e)]||[]).push(e); }); entries.length=0; Object.keys(by).map(Number).sort((a,b)=>a-b).forEach(c=>by[c].reverse().forEach(e=>entries.push(e))); }
       else entries.reverse();
     }
+    // The series' scripted opening slot ("Start 14th/20 first race"): the player takes it and the qualifying order closes up around them. Only the first race of a series, and never past the last place.
+    const _sp = window.GT7Career && GT7Career.scriptedStartFor ? GT7Career.scriptedStartFor(r) : 0;
+    if(_sp > 0 && playerDriverIdx !== null){
+      const at = entries.findIndex(e => e.idx === playerDriverIdx);
+      if(at >= 0){ const me = entries.splice(at, 1)[0]; entries.splice(Math.min(_sp, entries.length + 1) - 1, 0, me); }
+    }
     const grid0 = entries.map((e,i)=>({...e.d, idx:e.idx, gridPos:i+1, fieldPenalty:0, fieldPenaltyReason:'', group:i<10?'top':'bottom'}));
     applyFieldPenalty(r, grid0, e=>e.name, e=>isMulticlass() ? classIndex(getTeamClass(e.team)) : 0);   // after any reversal, so it always costs places
     grid0.sort((a,b)=>a.gridPos-b.gridPos);
@@ -1889,7 +1730,17 @@ function goalLabel(goal){
 // RACES PAGE
 // ════════════════════════════════════════════════════════
 let raceView = null, raceViewFor = null;
-function setRaceView(code){ raceView = code; selectedRound = null; renderRaces(); }   // series shown on the Races page; a newer current series resets it
+// A pill that only views a series closes the open race box. Coming back to the series in play reopens its next race (the one Start was pressed on, or the one
+// after a recorded round), as Go Race does, so leaving a series and returning never loses your place.
+function setRaceView(code){
+  raceView = code; selectedRound = null;
+  const s = getSeason(), cur = window.GT7Career && GT7Career.active() && GT7Career.curSeries();
+  if(s && cur && (code === cur.code || code == null)){
+    const at = s.calendar.findIndex(function(c, i){ return c.series === cur.code && !GT7Util.roundDone(s, i); });
+    if(at >= 0 && (roundStarted(at) || s.calendar.some(function(c, i){ return c.series === cur.code && GT7Util.roundDone(s, i); }))) selectedRound = at;
+  }
+  renderRaces();
+}   // series shown on the Races page; a newer current series resets it
 function renderRaces(){
   const s=getSeason();
   const cal=s.calendar;
@@ -1938,11 +1789,16 @@ function renderRaces(){
     html += cardHtml;
   });
   document.getElementById('round-grid').innerHTML=html;
-  if(selectedRound!==null) renderScorePanel(selectedRound);
+  // The panel (briefing, weekend, starting grid) belongs to one round; it is shown only while that round's own series is the one on view.
+  const selShown = selectedRound !== null && (!raceShown || (cal[selectedRound] && cal[selectedRound].series === raceShown));
+  if(selShown) renderScorePanel(selectedRound);
   else document.getElementById('score-panel-wrap').innerHTML='';
 }
 
+// Whether Start has been pressed on a round (its briefing is dismissed): the round is then under way, and its series cannot be swapped out by a pill.
+function roundStarted(r){ return !!GT7Prefs.ui.get(screenKey('briefing_dismissed') + '.r' + r, false); }
 function dismissBriefing(r){
+  lockGrid(r);   // pressing Start fixes the starting order: it is the one the player sets up in game, and the only one the app knows for this round
   GT7Prefs.ui.set(screenKey('briefing_dismissed') + '.r' + r, true);
   renderScorePanel(r);
 }
@@ -1969,8 +1825,8 @@ function viewRaceReport(){
 // (staying on the round, exactly as Next race would), so the report never depends on which button was pressed before it.
 function openReport(r, scraped){
   const done = GT7Util.roundDone(getSeason(), r);
-  if(!done && !scraped) return;
-  // Positions typed over a recorded round are recorded again first, exactly as Next race would, so the report always matches the slots.
+  if(!done && !scraped && !hasPositions(r)) return;   // nothing recorded, scanned or filled in: no report
+  // Positions typed over a recorded round (or filled in and not yet recorded) are recorded first, exactly as Next race would, so the report always matches the slots.
   if(!done || slotsChanged(r)){
     if(scraped && !done) GT7Bridge.saveFromRaces(r); else saveRound(r, null, { stay: true });
     if(!GT7Util.roundDone(getSeason(), r)) return;   // declined (grid gate) or invalid: nothing recorded, no report
@@ -1993,10 +1849,12 @@ function roundForecast(r){
 // when there is one, else the locked roll
 function weatherLabel(r, w){
   const f = roundForecast(r);
-  return f ? { color: f.color, icon: f.icons, text: '', code: f.code } : { color: weatherColor(w), icon: weatherIcon(w), text: weatherDesc(w), code: '' };
+  return f ? { color: f.color, icon: f.icons, text: '', code: f.code, pairs: f.pairs } : { color: weatherColor(w), icon: weatherIcon(w), text: weatherDesc(w), code: '' };
 }
 function conditionsBlurb(r, w){
   const rnd = _seedRand(curSeason + '_c' + r), cal = getSeason().calendar[r] || {}, f = roundForecast(r);
+  // A "Random" round: the weather is not known ahead, so there is nothing to state. A mood line, and the one thing a driver would do about it.
+  if(f && f.code === 'Random') return (cal.track || 'The circuit') + ': ' + f.text + ' Check the forecast before choosing tires.';
   const rain = f ? f.rain > 0 : w > 24, wet = f ? f.rain === 2 : w > 28;
   const air = rain ? 9 + Math.floor(rnd() * 8) : 16 + Math.floor(rnd() * 16);
   const trk = rain ? air + Math.floor(rnd() * 3) : air + 4 + Math.floor(rnd() * 12);
@@ -2078,7 +1936,7 @@ function _renderScorePanelInner(r){
 
   const _scraped = (window.GT7Bridge && GT7Bridge.scrapedFor) ? GT7Bridge.scrapedFor(r) : null;
   const w=getRoundWeather(r), wl=weatherLabel(r,w);
-  const _sg=getStartGrid(r), grid=_sg.grid, playerStart=_sg.playerStart, _gridFromScan=!!_sg.fromScan;
+  const _sg=getStartGrid(r), grid=_sg.grid, playerStart=_sg.playerStart;
   // getStartGrid() reads this same key internally to decide whether to
   // reverse, but that's a separate function scope — the checkbox markup
   // below needs its own read of the same value to reflect the current state.
@@ -2109,7 +1967,7 @@ function _renderScorePanelInner(r){
         <div class="score-header">
           <div>
             <div class="score-title">Round ${r+1} — ${GT7Util.trackLabel(cal)}</div>
-            <div class="score-sub" style="color:${wl.color}">${wl.icon} ${wl.text}</div>
+            <div class="score-sub" style="color:${wl.color}">Weather: ${wl.pairs ? '<b>' + wl.pairs + '</b>' : wl.icon + ' ' + wl.text}</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             ${_inboxBtn}
@@ -2132,10 +1990,11 @@ function _renderScorePanelInner(r){
   // round's briefing card. Greyed out until results are saved, live after.
   const _lastChecked = GT7Prefs.ui.get(screenKey('last_full_checked'), 0);
   const _reportShow  = playerDriverIdx !== null;   // procedural report — no AI/key needed
-  const _reportReady = _reportShow && (roundDoneAlready || !!_scraped) && (r + 1) > _lastChecked;   // scanned results count: the button records them first (openReport)
+  const _typed = !roundDoneAlready && hasPositions(r), _reportReady = _reportShow && (roundDoneAlready || !!_scraped || _typed) && (r + 1) > _lastChecked;   // scanned or filled-in results count: the button records them first (openReport)
   const _reportTitle = !roundDoneAlready
     ? (_scraped ? 'Records the scanned results, then opens the report' : 'Save this round\'s results to unlock the report')
     : ((r + 1) > _lastChecked ? 'Read what the paddock made of this round' : 'Already read for this round');
+  const _reportTitle2 = !roundDoneAlready && _typed ? 'Records these results, then opens the report' : _reportTitle;
 
   // Sorted by qualifying position; a driver's field penalty is already applied to gridPos
   const displayGrid = [...grid].sort((a,b)=>a.gridPos-b.gridPos).map(function(d){
@@ -2152,12 +2011,12 @@ function _renderScorePanelInner(r){
     <div class="score-header">
       <div>
         <div class="score-title">Round ${r+1} — ${GT7Util.trackLabel(cal)}</div>
-        <div class="score-sub" style="color:${wl.color}">Weather: ${wl.icon} ${wl.text}${wl.code ? ' <b>' + wl.code + '</b>' : ''} · Your start: ${startLabel}</div>
+        <div class="score-sub" style="color:${wl.color}">Weather: ${wl.pairs ? '<b>' + wl.pairs + '</b>' : wl.icon + ' ' + wl.text} · Your start: ${startLabel}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         ${roundDoneAlready ? '' : `<button class="btn-ghost" onclick="reopenBriefing(${r})" title="Back to the pre-race briefing" style="font-size:11px;padding:5px 10px">◀ Briefing</button>`}
-        ${_reportShow ? `<button class="btn${_reportReady ? ' btn-mail-pulse' : ''}" ${_reportReady ? '' : 'disabled'} onclick="openReport(${r}, ${_scraped ? 'true' : 'false'})" title="${_reportTitle}" style="${_reportReady ? 'background:var(--accent2);color:#000;' : 'opacity:.4;'}white-space:nowrap">📬 Race report</button>` : ''}
-        <button class="btn" id="savebtn_${r}" ${window.GT7Career && GT7Career.completed && GT7Career.completed() ? 'disabled' : ''} title="Simulates and records a finishing order; then it becomes Next race" onclick="saveOrSimulate(${r}, ${_scraped ? 'true' : 'false'})">${(roundDoneAlready || _scraped) ? 'Next race' : 'Simulate Results'}</button>
+        ${_reportShow ? `<button class="btn${_reportReady ? ' btn-mail-pulse' : ''}" id="reportbtn_${r}" ${_reportReady ? '' : 'disabled'} onclick="openReport(${r}, ${_scraped ? 'true' : 'false'})" title="${_reportTitle2}" style="${_reportReady ? 'background:var(--accent2);color:#000;' : 'opacity:.4;'}white-space:nowrap">📬 Race report</button>` : ''}
+        <button class="btn" id="savebtn_${r}" title="Fills the finishing order with a simulated one for you to check; then it becomes Next race" onclick="saveOrSimulate(${r}, ${_scraped ? 'true' : 'false'})">${(roundDoneAlready || _scraped) ? 'Next race' : 'Simulate Results'}</button>
       </div>
     </div>${roundDoneAlready ? '' : `
     <div style="display:flex;gap:16px;align-items:center;padding:8px 0 4px;font-size:12px;color:var(--muted)">
@@ -2179,7 +2038,7 @@ function _renderScorePanelInner(r){
     ? raceSummaryHtml(r)
     : `<div style="margin-bottom:12px;padding:10px 14px;background:var(--bg3);border-radius:6px;font-size:13px;line-height:1.5"><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">The weekend</div>${weekendBlurb(r, w, playerStart)}</div>`
       + ((window.GT7Bridge && GT7Bridge.raceStatusHtml) ? GT7Bridge.raceStatusHtml(r) : '');
-  html += `<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Starting grid${(typeof _gridFromScan !== 'undefined' && _gridFromScan) ? ' · from scan' : ''}</div>
+  html += `<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Starting grid</div>
     <p style="font-size:12px;color:var(--muted);margin-bottom:10px">${_scraped && !roundDoneAlready ? '<strong style="color:var(--accent2)">Finishing positions were read from GT7.</strong> Check them, fix any slot, then Next race.' : 'Drivers listed by start position. Enter finish position for each.'}</p>
     <div class="race-rows">`;
 
@@ -2218,7 +2077,14 @@ function hasPositions(r){ return [...document.querySelectorAll(`[id^="pos_${r}_"
 function syncSaveBtn(r){
   const sb = document.getElementById(`savebtn_${r}`); if(!sb) return;
   sb.textContent = hasPositions(r) ? 'Next race' : 'Simulate Results';
-  sb.title = hasPositions(r) ? '' : 'Simulates and records a finishing order; then it becomes Next race';
+  sb.title = hasPositions(r) ? '' : 'Fills the finishing order with a simulated one for you to check; then it becomes Next race';
+  // Race report records whatever is in the slots first, so it is live as soon as any slot holds a place (a recorded round is live already).
+  const rb = document.getElementById(`reportbtn_${r}`);
+  if(rb && !GT7Util.roundDone(getSeason(), r) && (r + 1) > GT7Prefs.ui.get(screenKey('last_full_checked'), 0)){
+    const on = hasPositions(r);
+    rb.disabled = !on; rb.style.opacity = on ? '' : '.4'; rb.style.background = on ? 'var(--accent2)' : ''; rb.style.color = on ? '#000' : '';
+    rb.title = on ? 'Records these results, then opens the report' : 'Save this round\'s results to unlock the report';
+  }
 }
 // Did the slots on screen change since the round was recorded?
 function slotsChanged(r){
@@ -2237,8 +2103,8 @@ function nextRaceFrom(r){
   selectedRound = nx >= 0 ? nx : null;
   renderRaces();
 }
-// One button, three jobs. Nothing entered: simulate a finishing order and record it, staying on the round so its Race report is
-// ready and the button reads Next race. A recorded round with unchanged slots: move on. Anything else typed or scanned: record it and move on.
+// One button, three jobs. Nothing entered: simulate a finishing order into the slots (nothing is saved) and the button reads Next race. A recorded round with
+// unchanged slots: move on. Anything else typed, scanned or simulated: record it and move on (the last round of a season stays put).
 // A simulated finishing order for a round: the starting grid plus noise (two draws, so most cars finish near where they started).
 // Seeded by the round, so simulating the same round again gives the same order.
 function simulatedOrder(r, grid){
@@ -2246,7 +2112,7 @@ function simulatedOrder(r, grid){
   return grid.map((d, i) => ({ idx: d.idx, k: i + (rnd() + rnd() - 1) * 2.5 })).sort((a, b) => a.k - b.k).map(o => o.idx);
 }
 function saveOrSimulate(r, scraped){
-  if(window.GT7Career && GT7Career.completed && GT7Career.completed()) return;   // a completed season is read-only
+  if(window.GT7Career && GT7Career.completed && GT7Career.completed()){ viewRaceReport(); return; }   // a completed season is read-only: Next race has nowhere to go, so it does what Race report does
   const done = GT7Util.roundDone(getSeason(), r);
   // With nothing typed or scanned on the round being looked at, the button simulates the career's next round, not the one on screen: a past round is never re-simmed
   // and a later one is never run ahead of the rounds before it. Typed, scanned or already recorded rounds below keep their own behavior.
@@ -2254,12 +2120,18 @@ function saveOrSimulate(r, scraped){
     const nx = getSeason().calendar.findIndex((c, i) => !GT7Util.roundDone(getSeason(), i));
     if(nx >= 0 && nx !== r){ GT7Bridge.simulate(1); return; }
   }
-  if(done && !slotsChanged(r)){ nextRaceFrom(r); return; }
-  if(hasPositions(r)){ if(scraped) GT7Bridge.saveFromRaces(r); else saveRound(r, null, { stay: true }); return; }   // typed finishing positions behave like Sim round: recorded, still on the round
+  if(done && !slotsChanged(r)){ if(window.GT7Career && GT7Career.completed && GT7Career.completed()) viewRaceReport(); else nextRaceFrom(r); return; }
+  if(hasPositions(r)){   // typed, scanned or simulated finishing positions: recorded exactly as Race report records them, then on to the next round (the last round of a season goes home, as Race report does)
+    if(scraped) GT7Bridge.saveFromRaces(r); else saveRound(r, null, { stay: true });
+    if(!GT7Util.roundDone(getSeason(), r)) return;   // declined or invalid: nothing recorded
+    if(window.GT7Career && GT7Career.completed && GT7Career.completed()) viewRaceReport(); else nextRaceFrom(r);
+    return;
+  }
   const grid = getStartGrid(r).grid.slice().sort((a, b) => a.gridPos - b.gridPos);
   const order = simulatedOrder(r, grid).map(idx => ({ idx }));
   order.forEach((o, i) => { const el = document.getElementById(`pos_${r}_${o.idx}`); if(el){ el.value = i + 1; calcPts(r, o.idx); } });
-  saveRound(r, null, { stay: true });
+  // Nothing is saved: the slots are filled for the player to look over, change if they like, and confirm with Next race or Race report.
+  syncSaveBtn(r);
 }
 
 // presetPositions ({driverIdx: finishPos}) lets the Watch GT7 bridge record a
@@ -2337,6 +2209,7 @@ function postRoundMail(r){
   }
   const report = buildRaceReport(r);
   if(report) inbox.unshift(report);
+  if(report && report.clinch) GT7App.model.setFlag(curSeason, 'clinch_told', true);
   saveInbox(inbox);
   if(document.getElementById('inbox-list')) renderInbox();
 }
@@ -2397,68 +2270,8 @@ function followPlan(){ if(window.GT7Bridge && GT7Bridge.activate) GT7Bridge.acti
 // CAREER PAGE
 // ════════════════════════════════════════════════════════
 function renderCareer(){
-  const s=getSeason();
-
-  // ── Hoist frequently-accessed DOM nodes ──
-  const elTeamName    = document.getElementById('career-team-name');
-  const elSeasonLabel = document.getElementById('career-season-label');
-  const elBadges      = document.getElementById('career-badges');
-
-  // Career Mode is permanent — there is no AI to gate, so the whole
-  // toggle/gating concept from the old build no longer applies.
-
-  // The old pre-season "Team offers" nudge is gone with the team offers (the app is solo: there are no teams to leave for).
-  const preseasonNudge = document.getElementById('preseason-briefing-nudge');
-  if(preseasonNudge) preseasonNudge.style.display = 'none';
-
   renderInbox();
   if(window.GT7Bridge) GT7Bridge.renderHome();
-  renderCareerStandingPanel();
-  renderTeamPanel();
-
-  // Populate player name field
-  const nameInput=document.getElementById('player-name-input');
-  if(nameInput) nameInput.value=playerNameSetting();
-
-  if(playerDriverIdx===null){
-    if(elTeamName)    elTeamName.textContent='Select a team to start';
-    if(elSeasonLabel) elSeasonLabel.textContent=`Season ${curSeason}`;
-    if(elBadges)      elBadges.innerHTML='';
-    
-    return;
-  }
-  
-  const player=s.drivers[playerDriverIdx];
-  const playerPts=getPlayerPersonalTotal();
-  // Team comes from the live roster slot (the player may have changed it mid-season).
-  // Display name comes from the player identity field, not the roster slot.
-  const displayName=playerNameSetting()||player.name;
-  if(elTeamName)    elTeamName.textContent=player.team;
-  if(elSeasonLabel) elSeasonLabel.textContent=`Season ${curSeason} · ${displayName}`;
-  
-  // Teammate
-  const teammates=s.drivers.filter((d,i)=>norm(d.team)===norm(player.team)&&i!==playerDriverIdx);
-  const tmPts=teammates.reduce((s,d)=>s+getDriverTotal(d),0);
-  const maxTmPts=teammates.length?Math.max(...teammates.map(d=>getDriverTotal(d))):0;
-  
-  const badges=[];
-  if(playerPts>maxTmPts||teammates.length===0){
-    badges.push('<span class="badge badge-green">Top scorer in team</span>');
-  } else {
-    const topTm = teammates.reduce((a,b)=>getDriverTotal(b)>getDriverTotal(a)?b:a);
-    badges.push('<span class="badge badge-red">Outscored by ' + topTm.name + '</span>');
-  }
-  const champPos = (function(){
-    let pos = 1;
-    s.drivers.forEach(function(d, i){
-      if(i === playerDriverIdx) return;
-      if(getDriverTotal(d) > playerPts) pos++;
-    });
-    return pos;
-  })();
-  badges.push(`<span class="badge badge-blue">${playerPts} pts · P${champPos} overall</span>`);
-  if(elBadges) elBadges.innerHTML=badges.join('');
-  
 }
 
 // ---- POINTS EDITOR ----
@@ -2471,7 +2284,7 @@ function renderPtsScale(){
   // is always for the season named right above it, never "the app's"
   // scoring in general.
   const titleEl = document.getElementById('pts-card-title');
-  if(titleEl) titleEl.textContent = 'Points System — ' + curSeason;
+  if(titleEl) titleEl.textContent = 'Points System';
 }
 
 function _renderPtsInputs(){
@@ -2549,13 +2362,20 @@ let _ratingsCache = null;   // memoized computeDriverRatings result — cleared 
 let _teamTotalsCache = {};  // per-render cache: 'Season_TeamName' → pts, cleared at saveRound
 // The round's weather base roll, 1 to 32: drawn from the round's own seed, so the roll shown before the race, the one locked at save and a
 // re-scored round all agree, and a refresh never re-rolls it.
-function weatherBase(r){ return Math.ceil((window.GT7World ? GT7World.dice('weather', r) : Math.random)() * 32); }
+function weatherBase(r){ return (window.GT7World ? GT7World.dice('weather', r) : Math.random)(); }   // a seeded number in [0, 1)
+// The roll a round actually uses, 1 to 32 (25 and up is rain). The pool it draws from is what the circuit allows, as in the game: a circuit that can
+// rain draws over all 32 values; one the game never rains on draws over the 24 dry ones, so it keeps a normal Sunny / Clear / Overcast spread and
+// is never wet. The story bias then moves the roll within that same pool.
+function weatherRoll(r, bias){
+  const cal = (getSeason().calendar || [])[r], dry = !!(cal && cal.track && window.GT7Weather && !GT7Weather.canRain(cal.track)), top = dry ? 24 : 32;
+  return Math.max(1, Math.min(top, Math.ceil(weatherBase(r) * top) + (bias || 0)));
+}
 function getRoundWeather(r){
   const s = getSeason();
   const done = GT7Util.roundDone(s, r);
   // Completed round — use the locked value
   if(done){
-    return roundField(r, 'weather_roll') || weatherBase(r);
+    return roundField(r, 'weather_roll') || weatherRoll(r, 0);
   }
   // Upcoming round — roll once per session and cache in memory so it
   // doesn't flicker on every render. Only re-rolls on a fresh page load.
@@ -2585,7 +2405,7 @@ function getRoundWeather(r){
         }
       }
     }
-    weatherRolls[cacheKey] = Math.max(1, Math.min(32, weatherBase(r) + bias));
+    weatherRolls[cacheKey] = weatherRoll(r, bias);
   }
   return weatherRolls[cacheKey];
 }
@@ -2641,8 +2461,7 @@ function lockWeather(r){
         bias = WEATHER_BIAS[stageIndex] || 0;
       }
     }
-    const biased = Math.max(1, Math.min(32, weatherBase(r) + bias));
-    setRoundField(r, 'weather_roll', biased);
+    setRoundField(r, 'weather_roll', weatherRoll(r, bias));
   }
 }
 // Reverse-grid toggle for a round's qualifying. The actual reversal math
@@ -2685,6 +2504,13 @@ function lockGrid(r, precomputedOrder){
 function renderRoster(){
   const s = getSeason();
   document.getElementById('roster-progress').innerHTML = window.GT7Career ? GT7Career.progressHtml() : '';
+  if(window.GT7Career && GT7Career.free()){   // free play has no path to jump along: its box is the series being raced
+    document.getElementById('roster-progress-title').textContent = 'Series';
+    document.getElementById('roster-progress-help').textContent = 'End the series you are racing early (what is not raced is dropped), or clear its raced rounds to race it again from the start.';
+  }else{
+    document.getElementById('roster-progress-title').textContent = 'Season progress';
+    document.getElementById('roster-progress-help').textContent = 'Jump to any point in the career. Going back clears what came after and takes its purses, prizes, and reputation out; going forward sims the rounds in between. Both ask first.';
+  }
   document.getElementById('roster-title').textContent = `Edit Career — ${curSeason}`;
 
   // Drivers
@@ -2798,10 +2624,13 @@ function renderRoster(){
   let chtml = '';
   cal.forEach((r, i) => {
     const hasSores = GT7Util.roundDone(s, i);
-    chtml += `<div class="roster-row" style="grid-template-columns:30px 1fr 24px">
+    const byTime = r.minutes != null && !r.laps, lenVal = byTime ? r.minutes : (r.laps != null ? r.laps : '');
+    chtml += `<div class="roster-row" style="grid-template-columns:30px 1fr 92px 70px 24px">
       <span class="roster-idx">${i+1}</span>
       <input class="roster-input" id="rc_track_${i}" value="${r.track||''}" placeholder="Circuit" list="circuit-list"
         onchange="pickCircuit('rc_track_${i}')" data-orig="${r.track||''}">
+      <select class="roster-input" id="rc_unit_${i}" title="Race length: laps or minutes" ${hasSores?'disabled':''}><option value="laps"${byTime?'':' selected'}>Laps</option><option value="minutes"${byTime?' selected':''}>Minutes</option></select>
+      <input class="roster-input" id="rc_len_${i}" type="number" min="1" max="9999" value="${lenVal}" placeholder="Length" title="How many laps, or how many minutes" ${hasSores?'disabled':''}>
       <button class="del-btn" title="${hasSores?'Has results — cannot delete':'Remove round'}"
         onclick="deleteCalRound(${i})" style="${hasSores?'color:var(--dim);cursor:not-allowed':''}">×</button>
     </div>`;
@@ -3047,6 +2876,7 @@ function applyRoster(){
   cal.forEach((r,i)=>{
     const trackEl = document.getElementById(`rc_track_${i}`);
     if(trackEl) r.track = trackEl.value.trim();
+    readRoundLength(r, i);
     r.round = i + 1;
   });
   // The one-make name is the only race setting still edited here; the rest of the saved settings are left as they are.
@@ -3075,6 +2905,15 @@ function applyRoster(){
   setTimeout(()=>{ btn.textContent=orig; btn.style.background=''; }, 1500);
 }
 
+// A round's length as edited: laps or minutes, one number. A raced round keeps the length it was raced at (its box is disabled); an empty box clears the length.
+function readRoundLength(r, i){
+  const unit = document.getElementById(`rc_unit_${i}`), len = document.getElementById(`rc_len_${i}`);
+  if(!unit || !len || len.disabled) return;
+  const n = parseInt(len.value, 10);
+  delete r.laps; delete r.minutes;
+  if(n > 0) r[unit.value === 'minutes' ? 'minutes' : 'laps'] = n;
+}
+
 function addCalRound(){
   const s = getSeason();
   if(!s.calendar) s.calendar = [];
@@ -3084,6 +2923,7 @@ function addCalRound(){
   cal.forEach((r,i)=>{
     const trackEl = document.getElementById(`rc_track_${i}`);
     if(trackEl) r.track = trackEl.value.trim();
+    readRoundLength(r, i);
     r.round = i + 1;
   });
   const newRound = cal.length + 1;
@@ -3127,7 +2967,6 @@ function getClassNames(seasonKey){
   return Array.isArray(rs.classNames) && rs.classNames.length > 1 ? rs.classNames : null;
 }
 function classIndex(cls){ return parseInt(String(cls).slice(1), 10) || 0; }
-function entryClass(e){ return isMulticlass() ? classIndex(getTeamClass(e.d.team)) : 0; }
 function classLabel(cls){
   const names = getClassNames();
   return (names && names[classIndex(cls)]) || String(cls);
@@ -3231,13 +3070,13 @@ function trimInbox(live, archive){
   if(live.length > LIVE_CAP){
     const rank = function(m){ return (m.act && open(m) ? 2 : 0) + (m.read ? 0 : 1); };
     const out = {};
-    live.map(function(m, i){ return { i: i, r: rank(m) }; }).sort(function(a, b){ return a.r - b.r || b.i - a.i; })
+    live.map(function(m, i){ return { i: i, r: rank(m) }; }).filter(function(x){ return !live[x.i].pinned; }).sort(function(a, b){ return a.r - b.r || b.i - a.i; })   // pinned mail never moves out
       .slice(0, live.length - LIVE_CAP).forEach(function(x){ out[x.i] = 1; });
     archive = live.filter(function(m, i){ return out[i]; }).concat(archive);
     live = live.filter(function(m, i){ return !out[i]; });
   }
   if(archive.length > ARCHIVE_CAP){
-    const keep = function(m){ return !!(m.act && m.act.t === 'hist' && open(m)); };
+    const keep = function(m){ return !!(m.pinned || (m.act && m.act.t === 'hist' && open(m))); };
     let spare = ARCHIVE_CAP - archive.filter(keep).length;   // slots left for everything else
     archive = archive.filter(function(m){ return keep(m) || spare-- > 0; });
   }
@@ -3251,7 +3090,7 @@ function archiveAt(i){
   if(window.GT7Bridge) GT7Bridge.renderHome();   // the Home tile counts unread
 }
 function archiveRead(){
-  const msgs = getInbox(), keep = msgs.filter(function(m){ return !m.read; }), gone = msgs.filter(function(m){ return m.read; });
+  const msgs = getInbox(), keep = msgs.filter(function(m){ return !m.read || m.pinned; }), gone = msgs.filter(function(m){ return m.read && !m.pinned; });
   if(!gone.length){ showToast('No read messages to archive', 'var(--muted)'); return; }
   setInbox(keep, gone.concat(getArchive())); renderInbox();
   if(window.GT7Bridge) GT7Bridge.renderHome();
@@ -3267,6 +3106,23 @@ function readAll(){
   if(window.GT7Bridge) GT7Bridge.renderHome();
 }
 function toggleArchive(){ _showArchive = !_showArchive; renderInbox(); }
+// Opening the inbox always shows the live inbox, whatever the archive was showing when it was last closed.
+function showLiveInbox(){ _showArchive = false; }
+// Pin keeps a message: no trim, Archive read, or Delete all ever removes it. Pinned mail still counts toward the caps and the storage it takes.
+function togglePin(i){
+  const list = _showArchive ? getArchive() : getInbox(); if(!list[i]) return;
+  list[i].pinned = !list[i].pinned;
+  if(_showArchive) setInbox(getInbox(), list); else setInbox(list, getArchive());
+  renderInbox();
+}
+// Delete all: removes every archived message that is not pinned (the live inbox is never emptied this way). Asks first, and says how many pinned ones stay.
+function deleteArchive(){
+  const arch = getArchive(), pinned = arch.filter(function(m){ return m.pinned; }).length, gone = arch.length - pinned;
+  if(!gone){ showToast('Nothing to delete' + (pinned ? ' (' + pinned + ' pinned)' : ''), 'var(--muted)'); return; }
+  if(!confirm('Delete ' + gone + ' archived message' + (gone === 1 ? '' : 's') + '? ' + (pinned ? pinned + ' pinned message' + (pinned === 1 ? ' stays' : 's stay') + '. ' : '') + 'This cannot be undone.')) return;
+  setInbox(getInbox(), arch.filter(function(m){ return m.pinned; })); renderInbox();
+  showToast(gone + ' deleted');
+}
 // Every insertion site unshifts, so index 0 is the newest; the cap drops the oldest.
 function saveInbox(msgs){ setInbox(msgs, getArchive()); }
 
@@ -3286,6 +3142,7 @@ function renderInbox(){
   const list = document.getElementById('inbox-list');
   const label = document.getElementById('inbox-unread-label');
   if(!list) return;
+  const del = document.getElementById('inbox-delete'), ar = document.getElementById('inbox-archread'); if(del) del.style.display = _showArchive ? '' : 'none'; if(ar) ar.style.display = _showArchive ? 'none' : '';   // Delete archived stands where Archive read does, on the archive view
   const tog = document.getElementById('inbox-arch-toggle');
   if(tog) tog.textContent = _showArchive ? 'Back to inbox' : 'Archived (' + getArchive().length + ')';
 
@@ -3312,7 +3169,7 @@ function renderInbox(){
     html += '<div class="' + classes + '" onclick="' + (_showArchive ? '' : 'openEmail(' + i + ')') + '">';
     html += '<div class="email-header">';
     const tag = isOffer ? '<span class="offer-tag">OFFER</span>' : (isUrgent ? '<span class="urgent-tag">PENALTY</span>' : (ms.info ? '<span class="info-tag">INFO</span>' : ''));
-    html += '<span class="email-sender">' + tag + (m.sender||'') + '</span>';
+    html += '<span class="email-sender">' + (m.pinned ? '<span class="pin-tag" title="Pinned: never deleted or archived by clean-up">\u{1F4CC}</span> ' : '') + tag + (m.sender||'') + '</span>';
     const where = window.GT7Career && m.season && Model.rootOf(m.season) !== m.season ? GT7Career.titleOf(m.season) + ' · ' : '';
     html += '<span class="email-time">' + where + (m.time||'') + '</span>';
     html += '</div>';
@@ -3320,7 +3177,7 @@ function renderInbox(){
     html += '<div class="email-body-wrap' + (_showArchive ? ' open' : '') + '" id="email-body-' + i + '">';
     html += '<div class="email-body">' + bodyEsc + '</div>';
     if(acts) html += '<div style="padding:6px 0 2px">' + acts + '</div>';
-    if(!_showArchive) html += '<div style="padding:6px 0 2px"><button class="btn-ghost" onclick="event.stopPropagation();archiveAt(' + i + ')">Archive</button></div>';
+    html += '<div style="padding:6px 0 2px"><button class="btn-ghost" onclick="event.stopPropagation();togglePin(' + i + ')">' + (m.pinned ? 'Unpin' : 'Pin') + '</button>' + (_showArchive ? '' : ' <button class="btn-ghost" onclick="event.stopPropagation();archiveAt(' + i + ')">Archive</button>') + '</div>';
     html += '</div></div>';
   });
   list.innerHTML = html;
@@ -3371,14 +3228,22 @@ function buildRaceReport(r){
 
   const track = GT7Util.trackLabel(cal[r]);
   const lines = [];
+  let wonTitle = false;   // true on the round that closes a season the player won: the title line is then the last word of the report
 
+  // The result, then one verdict: the engineer's seeded reflection when there is one, else the canned line, then the look ahead.
+  // The engineer's note already says how many places were made up, so the canned verdict is the only one that repeats it.
+  const _eng = window.GT7World && GT7World.engineerNote ? GT7World.engineerNote(r) : '';
+  let verdictAt = -1;   // where the verdict goes in lines
   if(!finish){
     lines.push('No finish recorded at ' + track + '.');
   } else if(!start){
     lines.push('P' + finish + ' at ' + track + '.');
   } else {
-    const gained = start - finish;
     lines.push('Started P' + start + ', finished P' + finish + '.');
+  }
+  verdictAt = lines.length;
+  const _canned = (finish && start) ? (function(){
+    const gained = start - finish;
     let verdict;
     if(finish === 1)      verdict = pick(['That is the perfect weekend.','A win. Nothing to add.','We could not have asked for more.']);
     else if(finish <= 3)  verdict = pick(['A podium is a good day in this car.','On the box. Take it.','That is a strong result.']);
@@ -3387,8 +3252,22 @@ function buildRaceReport(r){
     else if(gained >= -1) verdict = pick(['Held station. Acceptable.','About where we should have been.','Nothing gained, nothing thrown away.']);
     else if(gained >= -4) verdict = pick(['We lost ground there.','Not our afternoon.','That one got away from us slightly.']);
     else                  verdict = pick(['That was a bad day. We move on.','We went backwards, badly.','Best forgotten. Next one.']);
-    lines.push(verdict + (gained > 0 ? ' ' + gained + ' place' + (gained > 1 ? 's' : '') + ' made up.'
-                        : gained < 0 ? ' ' + Math.abs(gained) + ' place' + (gained < -1 ? 's' : '') + ' lost.' : ''));
+    return verdict + (gained > 0 ? ' ' + gained + ' place' + (gained > 1 ? 's' : '') + ' made up.'
+                    : gained < 0 ? ' ' + Math.abs(gained) + ' place' + (gained < -1 ? 's' : '') + ' lost.' : '');
+  })() : '';
+
+  // The title can be locked before the last round: say so once, on the first report written after it is certain. The final round keeps its own title line.
+  let _clinchLine = '';
+  if(cal[r + 1] && finish){
+    const _o = computeChampionshipOdds();
+    if(_o && _o.clinched && !GT7App.model.flag(curSeason, 'clinch_told', false)){   // set when the report is posted (postRaceReport), not here: viewing a report must not use it up
+      const left = _o.remaining;
+      _clinchLine = pick([
+        "The championship is won: nobody can catch you now, with " + left + " round" + (left > 1 ? 's' : '') + " still to run.",
+        "You cannot be caught. The driver's title is yours with " + left + " round" + (left > 1 ? 's' : '') + " to spare.",
+        "Mathematically done: the title is yours with " + left + " round" + (left > 1 ? 's' : '') + " left. Enjoy the rest of the season."
+      ]);
+    }
   }
 
   // Look ahead
@@ -3438,6 +3317,7 @@ function buildRaceReport(r){
       }catch(e){ console.error('[season end] team title check failed', e); }
 
       if(odds.position === 1){
+        wonTitle = true;
         const _line = wonConstructors
           ? pick(["Congratulations on your driver's and team championships.", "Both titles. Driver's and team. Well earned.", "The full set: driver's championship and team championship."])
           : pick(["Congratulations on your driver's championship.", "The driver's title is yours. Well earned.", "Champion. Say it as many times as you like."]);
@@ -3453,9 +3333,11 @@ function buildRaceReport(r){
     }
   }
 
-  // The engineer's seeded note closes the report: one mail from the engineer per race, not a report and a second note.
-  const _eng = window.GT7World && GT7World.engineerNote ? GT7World.engineerNote(r) : '';
-  if(_eng){ lines.push(''); lines.push(_eng); }
+  // The engineer's note replaces the canned verdict, except on the round that wins the title, where nothing may critique the race
+  // after calling the player champion: the canned verdict (which is celebratory or neutral by result) stays.
+  if(_eng && !wonTitle) lines.splice(verdictAt, 0, '', _eng);
+  else if(_canned) lines.splice(verdictAt, 0, _canned);
+  if(_clinchLine) lines.push('', _clinchLine);   // last, after Next up
 
   return {
     sender: (window.GT7World ? GT7World.cast().engineer + ' (Race Engineer)' : 'Race Engineer'),
@@ -3464,7 +3346,8 @@ function buildRaceReport(r){
     time: 'Round ' + (r + 1),
     read: false,
     type: 'race_report',
-    season: curSeason
+    season: curSeason,
+    clinch: !!_clinchLine
   };
 }
 
@@ -3477,7 +3360,7 @@ function computeGoal(){
   if(playerDriverIdx === null) return null;
   const s = getSeason();
   const personalPts = getPlayerPersonalTotal();
-  const playerDisplayName = playerNameSetting() || 'the driver';
+  const playerDisplayName = getPlayerDisplayName() || 'the driver';
 
   // Build standings
   const sortedDrivers = [...s.drivers].map(function(d, i){
@@ -3590,165 +3473,28 @@ function computeGoal(){
 }
 
 // ---- CAREER STANDING PANEL ----
-function renderCareerStandingPanel(){
-  const el = document.getElementById('career-standing-panel');
-  if(!el){ return; }
-
-  const s = getSeason();
-  const posLabel = p => p===1?'🥇':p===2?'🥈':p===3?'🥉':'P'+p;
-  // Multiclass: same bug and same fix as renderStandings() and
-  // renderChampionshipProbability() — this must rank the player only
-  // against their own class, or a driver from the OTHER class can show
-  // up as "ahead of you" and the "leader" can be someone in a title
-  // fight the player was never part of.
-  const _panelClass = getPlayerClass();
-  const sorted = [...s.drivers]
-    .map((d,i)=>({...d,total:getDriverTotal(d),idx:i}))
-    .filter(d => !_panelClass || getTeamClass(d.team) === _panelClass)
-    .sort((a,b)=>b.total-a.total);
-  const cal = s.calendar || [];
-  const racesDone = GT7Util.racesDone(s);
-  const isSeasonComplete = GT7Util.allRaced(s);
-
-  if(playerDriverIdx === null){
-    el.innerHTML = '<div style="color:var(--muted);font-size:13px">Set your driver slot in Player Identity to see your standings.</div>';
-    return;
-  }
-
-  // ── Player personal points — what YOU personally scored across all seats ──
-  const personalPts = getPlayerPersonalTotal();
-  let personalPos = 1;
-  sorted.forEach(function(d){ if(d.total > personalPts) personalPos++; });
-  const driverLeaderPts = sorted[0] ? sorted[0].total : 0;
-  const personalGap = driverLeaderPts - personalPts;
-
-  // ── Player medal ──
-  // Medal only when season complete OR mathematically clinched (others can't catch up)
-  const roundsLeft = cal.length - racesDone;
-  const maxRemaining2 = roundsLeft * (POINTS[0]||25);
-  const isClinched = personalPos === 1 && sorted.length > 1 && (sorted[1] ? sorted[1].total + maxRemaining2 : 0) < personalPts;
-  const medalHtml = isSeasonComplete ? (function(){
-    if(personalPos === 1) return '<div class="champ-medal gold" style="margin-bottom:10px"><span class="medal-icon">🏆</span> CHAMPION — ' + personalPts + ' pts</div>';
-    if(personalPos === 2) return '<div class="champ-medal silver" style="margin-bottom:10px"><span class="medal-icon">🥈</span> Runner-up — ' + personalPts + ' pts</div>';
-    if(personalPos === 3) return '<div class="champ-medal bronze" style="margin-bottom:10px"><span class="medal-icon">🥉</span> Third — ' + personalPts + ' pts</div>';
-    return '';
-  })() : '';
-
-  // If no personal scores yet (no rounds saved since slot was set), fall back to seat total
-  const displayPts = personalPts > 0 ? personalPts : (playerDriverIdx !== null ? getDriverTotal(s.drivers[playerDriverIdx]) : 0);
-  let displayPos = 1;
-  sorted.forEach(function(d){ if(d.total > displayPts) displayPos++; });
-  const displayGap = driverLeaderPts - displayPts;
-  const cal2 = s.calendar || [];
-  const racesDone2 = cal2.filter((_,r)=>GT7Util.roundDone(s, r)).length;
-  const roundsLeft2 = cal2.length - racesDone2;
-  const maxRemaining3 = roundsLeft2 * (POINTS[0]||25);
-  const isClinched2 = displayPos === 1 && sorted.length > 1 && (sorted[1] ? sorted[1].total + maxRemaining3 : 0) < displayPts;
-  const displayMedalHtml = isSeasonComplete ? (function(){
-    if(displayPos === 1) return '<div class="champ-medal gold" style="margin-bottom:10px"><span class="medal-icon">🏆</span> CHAMPION — ' + displayPts + ' pts</div>';
-    if(displayPos === 2) return '<div class="champ-medal silver" style="margin-bottom:10px"><span class="medal-icon">🥈</span> Runner-up — ' + displayPts + ' pts</div>';
-    if(displayPos === 3) return '<div class="champ-medal bronze" style="margin-bottom:10px"><span class="medal-icon">🥉</span> Third — ' + displayPts + ' pts</div>';
-    return '';
-  })() : '';
-
-  el.innerHTML =
-    displayMedalHtml +
-    '<div class="stat-box">' +
-      '<div class="stat-label">Your Points This Season</div>' +
-      '<div class="stat-val">' + posLabel(displayPos) + '</div>' +
-      '<div class="stat-sub">' + displayPts + ' pts · ' + (displayGap > 0 ? '-' + displayGap + ' to lead' : 'Leading the championship') + '</div>' +
-    '</div>' +
-    '<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">' +
-      // Mid-season, "restart" genuinely means restart — wipe results and
-      // try again, so the destructive red styling and resetSeasonScores()
-      // action are correct here. But once the season is DONE, "Restart
-      // season" reads as an instruction to replay it, when what's actually
-      // wanted at that point is just an acknowledgement — "I accept this
-      // result, let's move on" — not a reset. So the label and the action
-      // both switch once isSeasonComplete is true: same slot, no longer
-      // destructive, no longer implying a replay is the only way forward.
-      (isSeasonComplete
-        ? (isSeasonEnded(curSeason)
-            ? '<button class="btn-ghost" title="This season is over — pick another to work on" ' +
-                'onclick="showPage(\'seasons\')" style="font-size:11px">Season ended · choose a season</button>'
-            : '<button class="btn-ghost" title="Close out this season — it becomes inactive and you can pick something else to work on" ' +
-                'onclick="endSeason(\'' + curSeason + '\')" style="font-size:11px">End season</button>')
-        : '<button class="btn-ghost" data-reset-season="' + curSeason + '" title="Restart this season from round one" ' +
-            'onclick="resetSeasonScores(\'' + curSeason + '\', this)" style="font-size:11px;border-color:var(--red);color:var(--red)">Reset to Round 1</button>'
-      ) +
-      '<button class="btn-ghost" onclick="showPage(\'history\')" style="font-size:11px">📋 Championship history</button>' +
-    '</div>';
-}
-
-function renderTeamPanel(){
-  const el = document.getElementById('career-team-panel');
-  if(!el || playerDriverIdx === null){ if(el) el.innerHTML = ''; return; }
-  const s = getSeason();
-  const player = s.drivers[playerDriverIdx];
-  if(!player){ el.innerHTML = ''; return; }
-
-  const playerTeam = player.team;
-  const cal = s.calendar || [];
-  const racesDone = GT7Util.racesDone(s);
-  const isSeasonComplete = GT7Util.allRaced(s);
-  const posLabel = p => p===1?'🥇':p===2?'🥈':p===3?'🥉':'P'+p;
-
-  // Constructor stats
-  const teamsSorted = [...s.teams]
-    .map(t => ({...t, computed: getTeamTotal(t.name, s.drivers)}))
-    .sort((a,b) => b.computed - a.computed);
-  const teamPos = teamsSorted.findIndex(t => norm(t.name) === norm(playerTeam)) + 1;
-  const teamPts = getTeamTotal(playerTeam, s.drivers);
-  const teamGap = (teamsSorted[0] ? teamsSorted[0].computed : 0) - teamPts;
-  const inlineMedal = teamPos===1?' 🏆':teamPos===2?' 🥈':teamPos===3?' 🥉':'';
-
-  const greenDot = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:middle;opacity:.8"></span>';
-
-  // Player row
-  const playerPersonalPts = getPlayerPersonalTotal();
-  let driverHtml = '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(42,42,56,.5)">' +
-    '<span style="font-size:13px;font-weight:600;color:var(--accent2)">' + greenDot + getPlayerDisplayName() + ' <span class="player-tag">YOU</span></span>' +
-    '<span style="font-family:var(--font-display);font-weight:700;color:var(--accent2)">' + playerPersonalPts + ' pts</span>' +
-  '</div>';
-
-  // All roster drivers on this team — loop s.drivers directly, same source as standings
-  s.drivers.forEach(function(d, i){
-    if(norm(d.team) !== norm(playerTeam)) return;
-    if(i === playerDriverIdx) return;
-    driverHtml += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(42,42,56,.5)">' +
-      '<span style="font-size:13px;color:var(--text)">' + greenDot + d.name + '</span>' +
-      '<span style="font-family:var(--font-display);font-weight:700;color:var(--muted)">' + getDriverTotal(d) + ' pts</span>' +
-    '</div>';
-  });
-
-  // Cap the driver list. In one-make seasons every driver shares a team, so
-  // this would otherwise render the entire 20-car field and push the inbox
-  // off the screen. Normal two-car teams are unaffected.
-  const MAX_TEAM_ROWS = 4;
-  const _rowCount = (driverHtml.match(/<div style="display:flex;justify-content:space-between/g) || []).length;
-  let _shownHtml = driverHtml;
-  let _moreNote = '';
-  if(_rowCount > MAX_TEAM_ROWS){
-    const parts = driverHtml.split('<div style="display:flex;justify-content:space-between');
-    _shownHtml = parts.slice(1, MAX_TEAM_ROWS + 1)
-      .map(function(p){ return '<div style="display:flex;justify-content:space-between' + p; }).join('');
-    _moreNote = '<div style="font-size:11px;color:var(--dim);padding:6px 0 0">+ '
-      + (_rowCount - MAX_TEAM_ROWS) + ' more in this car — see Standings</div>';
-  }
-
-  el.innerHTML =
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
-      '<span style="font-family:var(--font-display);font-size:15px;font-weight:700;letter-spacing:.5px">' + playerTeam + inlineMedal + '</span>' +
-      '<span style="font-family:var(--font-display);font-size:13px;color:var(--muted)">' + posLabel(teamPos) + ' · ' + teamPts + ' pts' + (teamGap > 0 ? ' · -' + teamGap : '') + '</span>' +
-    '</div>' +
-    _shownHtml + _moreNote;
-}
-
 // ---- CHAMPIONSHIP PROBABILITY ----
+// The places that promote (the league's promotion cutoff), or 0 where the season has none: free play, a license that is open to all.
+function promotionPlaces(){
+  const C = window.GT7Career;
+  if(!C || !C.active() || !C.integrale || !C.integrale()) return 0;
+  const l = C.league && C.league();
+  if(!l || (l.champ && window.GT7License && GT7License.tier(l.tier).open)) return 0;
+  const n = C.defaultPromote();
+  return n > 1 ? n : 0;
+}
+// Which odds the Standings card shows: 'title' (first place) or 'promo' (the last promotion place). Only a season with a cutoff offers the second.
+function probView(){ return promotionPlaces() && GT7Prefs.ui.get(screenKey('prob_view'), 'title') === 'promo' ? 'promo' : 'title'; }
+function setProbView(v){ GT7Prefs.ui.set(screenKey('prob_view'), v === 'promo' ? 'promo' : 'title'); renderChampionshipProbability(); }
+
 function renderChampionshipProbability(){
   const probEl = document.getElementById('champ-probability');
-  const scenEl = document.getElementById('champ-scenarios');
-  if(!probEl || !scenEl) return;
+  if(!probEl) return;
+  const PLACES = promotionPlaces(), PROMO = probView() === 'promo', TARGET = PROMO ? PLACES : 1;
+  const titleEl = document.getElementById('champ-prob-title'), togEl = document.getElementById('champ-prob-toggle');
+  if(titleEl) titleEl.textContent = PROMO ? 'Promotion Probability' : 'Championship Probability';
+  if(togEl) togEl.innerHTML = PLACES ? '<div class="pill-row" style="margin:0 0 8px"><button class="pill' + (PROMO ? '' : ' active') + '" onclick="setProbView(\'title\')">Championship</button>' +
+    '<button class="pill' + (PROMO ? ' active' : '') + '" onclick="setProbView(\'promo\')" title="The chance of finishing in the top ' + PLACES + '">Promotion (top ' + PLACES + ')</button></div>' : '';
 
   const s = getSeason();
   const cal = s.calendar || [];
@@ -3777,23 +3523,25 @@ function renderChampionshipProbability(){
   }).sort(function(a,b){ return b.pts - a.pts; });
 
   const leaderPts = driverList.length ? driverList[0].pts : 0;
+  // The mark to beat: the leader for the title, the last promotion place's points for promotion.
+  const markPts = driverList.length ? driverList[Math.min(TARGET, driverList.length) - 1].pts : 0;
 
   driverList.forEach(function(d){
     d.maxPossible = d.pts + maxRemaining;
-    d.eliminated = leaderPts > 0 && d.maxPossible < leaderPts;
-    const gap = leaderPts - d.pts;
-    d.rawScore = d.eliminated ? 0 : Math.max(0, Math.pow(1 - (gap / Math.max(maxRemaining, 1)), 1.8));
+    d.eliminated = markPts > 0 && d.maxPossible < markPts;
+    const gap = markPts - d.pts;   // negative while inside the places
+    d.rawScore = d.eliminated ? 0 : Math.max(0, Math.pow(1 - (Math.max(gap, 0) / Math.max(maxRemaining, 1)), 1.8));
   });
 
   const totalScore = driverList.reduce(function(s, d){ return s + d.rawScore; }, 0);
   driverList.forEach(function(d){
-    d.prob = totalScore > 0 ? Math.round(d.rawScore / totalScore * 100) : Math.round(100 / driverList.length);
+    // Promotion: TARGET drivers share the places, so the shares scale up to TARGET x 100 and each is capped at 100.
+    d.prob = totalScore > 0 ? Math.min(100, Math.round(d.rawScore / totalScore * 100 * TARGET)) : Math.round(100 * TARGET / driverList.length);
   });
 
   // ── Probability rows ──
   if(!driverList.length || (leaderPts === 0 && racesDone === 0)){
     probEl.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0">Season not started yet.</div>';
-    scenEl.innerHTML = probEl.innerHTML;
     return;
   }
 
@@ -3815,51 +3563,6 @@ function renderChampionshipProbability(){
     html += '</div>';
   });
   probEl.innerHTML = html;
-
-  // ── Scenarios — top 5 contenders ──
-  const contenders = driverList.filter(function(d){ return !d.eliminated; }).slice(0, 5);
-  if(!contenders.length){
-    scenEl.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0">Championship mathematically decided.</div>';
-    return;
-  }
-
-  const leader = driverList[0];
-  let shtml = '';
-  contenders.forEach(function(d){
-    const isPlayer = d.isPlayer;
-    const name = isPlayer ? getPlayerDisplayName() : d.name;
-    const isLeader = d.idx === leader.idx;
-    const gap = leader.pts - d.pts;
-    let text = '';
-
-    if(isLeader){
-      const second = driverList[1];
-      const secondName = second ? (second.isPlayer ? getPlayerDisplayName() : second.name) : 'P2';
-      const clinch = second ? (second.maxPossible - d.pts + 1) : 1;
-      if(clinch <= 0){
-        text = 'Cannot be caught. <strong>Championship won.</strong>';
-      } else {
-        text = 'Leads by <strong>' + (second ? d.pts - second.pts : d.pts) + ' pts</strong>. ' +
-               'Clinches with <strong>' + clinch + ' more pts</strong> advantage over ' + secondName + '. ' +
-               roundsLeft + ' round' + (roundsLeft !== 1 ? 's' : '') + ' remaining.';
-      }
-    } else {
-      const leaderName = leader.isPlayer ? getPlayerDisplayName() : leader.name;
-      const ptsNeeded = gap + 1;
-      const winsNeeded = Math.ceil(ptsNeeded / maxPerRound);
-      text = 'Trails by <strong>' + gap + ' pts</strong>. Needs <strong>' + ptsNeeded + ' pts</strong> more than ' + leaderName + ' across ' +
-             roundsLeft + ' round' + (roundsLeft !== 1 ? 's' : '') + '. ' +
-             (winsNeeded > roundsLeft ? 'Mathematically possible but requires leader to have a poor run.' :
-              gap <= maxPerRound ? 'One race could flip this.' :
-              'Needs ' + winsNeeded + ' win-equivalent result' + (winsNeeded !== 1 ? 's' : '') + ' while leader struggles.');
-    }
-
-    shtml += '<div class="scenario-block">';
-    shtml += '<div class="scenario-driver">' + name + (isPlayer?' <span class="player-tag">YOU</span>':'') + ' <span style="color:var(--muted);font-weight:400;font-size:11px">— ' + d.prob + '%</span></div>';
-    shtml += '<div class="scenario-text">' + text + '</div>';
-    shtml += '</div>';
-  });
-  scenEl.innerHTML = shtml;
 }
 
 // ── Splash screen ──────────────────────────────────────────────
@@ -4199,9 +3902,11 @@ function computeChampionshipOdds(){
   const mine = weights.find(function(x){ return x.d.isPlayer; });
   const pct = sum > 0 ? Math.round((mine.w / sum) * 100) : 0;
 
+  // clinched: leading by more than anyone behind could still score, so no result left can change the title (the displayed pct is a softer estimate)
+  const clinched = myPos === 1 && field.length > 1 && lead > available;
   return { pct: pct, position: myPos, gap: gap, lead: lead, remaining: remaining,
            alive: true, leaderName: leader.name, leaderPts: leader.pts,
-           myPts: me.pts, decided: false };
+           myPts: me.pts, decided: false, clinched: clinched };
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -4427,7 +4132,7 @@ function getDriverOverride(name){
 // Read from the season's own final table (saved when it closed), newest first, so a name drops off once two newer seasons have passed.
 const A_PLUS_SEASONS = 2, A_PLUS_PLACES = 3;
 function aplusNames(){
-  const me = norm(playerNameSetting() || (window.GT7Career ? GT7Career.player().name : '') || '');
+  const me = norm(window.GT7Career ? GT7Career.player().name : '');
   const names = new Set();
   Model.finished().filter(function(f){ return f.table; }).slice(0, A_PLUS_SEASONS).forEach(function(f){
     f.table.filter(function(t){ return norm(t.name) !== me; }).slice(0, A_PLUS_PLACES).forEach(function(t){ names.add(norm(t.name)); });

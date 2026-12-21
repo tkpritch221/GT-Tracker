@@ -14,16 +14,16 @@
   // The gates, by grid, in the order they open (the F1 grid last). Grid 1 (early '90s Le Mans) after Endurance, Grid 2 (Le Mans '98) after
   // Endurance Seasonals or Elite. JGTC, DTM and NASCAR share one level; the grid of the player's own region leads the invitations.
   Object.assign(D.licenses.leagueGates, {
-    'HIST-GA1':    { after: ['National'], needs: ['T4C'], rep: 30 },
+    'HIST-GRA':    { after: ['National'], needs: ['T4C'], rep: 30 },
     'HIST-JGTC':   { after: ['Professional'], needs: ['T3C'], rep: 45, region: 'JP' },
-    'HIST-GA2':    { after: ['Professional'], needs: ['T3C'], rep: 45, region: 'EU' },
-    'HIST-NASCAR': { after: ['Professional'], needs: ['T3C'], rep: 45, region: 'AM' },
-    'HIST-LM1':    { after: ['Endurance'], needs: ['T1C'], rep: 60 },
-    'HIST-LM2':    { after: ['Endurance Seasonals', 'Elite'], needs: ['T1C'], rep: 75 },
+    'HIST-DTM':    { after: ['Professional'], needs: ['T3C'], rep: 45, region: 'EU' },
+    'HIST-NSCR': { after: ['Professional'], needs: ['T3C'], rep: 45, region: 'AM' },
+    'HIST-WSC':    { after: ['Endurance'], needs: ['T1C'], rep: 60 },
+    'HIST-FGT':    { after: ['Endurance Seasonals', 'Elite'], needs: ['T1C'], rep: 75 },
     'HIST-F1':     { after: ['Formula X'], needs: ['SUP'], rep: 90 }
   });
   D.licenses.championships.push(
-  { id: 'HIST-LM1', tier: 'HIST', tagline: "Group C prototypes and GT cars share the long night at Le Mans. Hold your nerve through the dark and watch the sun rise from the front of the field.", name: "Early '90s Le Mans", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-WSC', tier: 'HIST', short: "WSC", tagline: "Group C prototypes and GT cars share the long night at Le Mans. Hold your nerve through the dark and watch the sun rise from the front of the field.", name: "1992 World Sportscar Championship", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Le Mans - No Chicane", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" },
       { track: "Spa-Francorchamps - 24h", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" },
@@ -36,6 +36,7 @@
       { track: "Laguna Seca", laps: 70, alt: [70, 139, 278] },
       { track: "Le Mans", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" }
     ],
+    classes: [{"name":"Group C","pp":840,"cars":["787B '91","XJR-9 '88","Sauber Mercedes C9 '89","962 C '88","R92CP '92"]},{"name":"GT","pp":720,"cars":["XJ220 '92","F1 GTR - BMW '95","F40 '92","Diablo GT '00","NSX Type R '92","Corvette ZR-1 (C4) '89","Supra RZ (A80) '97","R33 GT-R V-Spec '97","911 Carrera RS CS (993) '95"]}],
     grid: [
       { no: 55, car: "787B '91", name: "B. Gachot", first: "Bertrand", last: "Gachot", nat: "BEL", team: "Mazdaspeed" },
       { no: 18, car: "787B '91", name: "D. Kennedy", first: "David", last: "Kennedy", nat: "IRL", team: "Mazdaspeed" },
@@ -59,7 +60,7 @@
       { no: 37, car: "911 Carrera RS CS (993) '95", name: "S. Ortelli", first: "Stéphane", last: "Ortelli", nat: "MCO", team: "Larbre Competition" }
     ] },
 
-  { id: 'HIST-LM2', tier: 'HIST', tagline: "The last great GT1 summer: factory Porsches, Mercedes and Toyotas all chasing one chequered flag. See if you can write a different ending.", name: "Le Mans '98", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-FGT', tier: 'HIST', short: "FIA GT", tagline: "The last great GT1 summer: factory Porsches, Mercedes, and Toyotas all chasing one chequered flag. See if you can write a different ending.", name: "1998 FIA GT Championship", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Le Mans", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" },
       { track: "Spa-Francorchamps - 24h", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" },
@@ -70,6 +71,7 @@
       { track: "N\u00fcrburgring - 24h", minutes: 360, alt: [360, 720, 1440], altKey: "minutes" },
       { track: "Monza - Full", laps: 43, alt: [43, 86, 173] }
     ],
+    classes: [{"name":"GT1 prototypes","pp":800,"cars":["McLaren F1 GTR Race Car '97","CLK-LM '98","GT-One (TS020) '99"]},{"name":"GT","pp":700,"cars":["911 996 GT1 Strassenversion '97","Viper GTS '02","911 Carrera RS CS (993) '95"]}],
     grid: [
       { no: 41, car: "McLaren F1 GTR Race Car '97", name: "T. Sugden", first: "Tim", last: "Sugden", nat: "GBR", team: "GTC / Gulf Team Davidoff" },
       { no: 40, car: "McLaren F1 GTR Race Car '97", name: "T. Bscher", first: "Thomas", last: "Bscher", nat: "DEU", team: "GTC / Gulf Team Davidoff" },
@@ -93,7 +95,7 @@
       { no: 71, car: "911 Carrera RS CS (993) '95", name: "M. Maisonneuve", first: "Michel", last: "Maisonneuve", nat: "FRA", team: "Estoril Racing" }
     ] },
 
-  { id: 'HIST-GA1', tier: 'HIST', tagline: "Touring cars at their wildest, with big power, tight packs and no quarter given. Keep your paint on while everyone around you leaves theirs behind.", name: "Group A early", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-GRA', tier: 'HIST', short: "Gr. A", tagline: "Touring cars at their wildest, with big power, tight packs, and no quarter given. Keep your paint on while everyone around you leaves theirs behind.", name: "1987 World Touring Car Championship", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Mount Panorama", laps: 40, alt: [40, 80, 161] },
       { track: "Suzuka Circuit", laps: 22, alt: [22, 43, 86] },
@@ -105,6 +107,7 @@
       { track: "N\u00fcrburgring - GP", laps: 24, alt: [24, 48, 97] },
       { track: "Brands Hatch - GP", laps: 32, alt: [32, 64, 128] }
     ],
+    classes: [{"name":"Group A","pp":600,"cars":["Skyline GTS-R (R31) '87","Supra 3.0 GT Turbo A '88","240 SE Estate '93","BMW M3 '89","Sprinter Trueno 1600GT APEX (AE86) '83","Corolla Levin 1600GT APEX (AE86) '83","Civic Si Group A version '87"]}],
     grid: [
       { no: 15, car: "Skyline GTS-R (R31) '87", name: "J. Bowe", first: "John", last: "Bowe", nat: "AUS", team: "Peter Jackson Nissan Racing" },
       { no: 23, car: "Skyline GTS-R (R31) '87", name: "A. Olofsson", first: "Anders", last: "Olofsson", nat: "SWE", team: "Nismo" },
@@ -128,7 +131,7 @@
       { no: 185, car: "Civic Si Group A version '87", name: "Y. Muramatsu", first: "Yasuo", last: "Muramatsu", nat: "JPN", team: "Cabin Racing" }
     ] },
 
-  { id: 'HIST-GA2', tier: 'HIST', tagline: "Germany's touring-car showdown: factory teams, sharp suits and elbows out. Make the manufacturers remember your number.", name: "DTM", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-DTM', tier: 'HIST', short: "DTM", tagline: "Germany's touring-car showdown: factory teams, sharp suits, and elbows out. Make the manufacturers remember your number.", name: "1993 Deutsche Tourenwagen Meisterschaft", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "N\u00fcrburgring - Sprint", laps: 7, alt: [7, 14, 27] },
       { track: "Deep Forest Raceway", laps: 6, alt: [6, 12, 24] },
@@ -141,6 +144,7 @@
       { track: "Lago Maggiore - West", laps: 6, alt: [6, 12, 24] },
       { track: "N\u00fcrburgring - GP", laps: 5, alt: [5, 10, 19] }
     ],
+    classes: [{"name":"DTM","pp":625,"cars":["155 2.5 V6 TI '93","Sierra Cosworth RS 500 '87","Supra 3.0 GT Turbo A '88","Chaser Tourer V '97","Mark II Tourer V '97","M3 Sport Evolution '89","190 E 2.5-16 Evolution II '91"]}],
     grid: [
       { no: 30, car: "Sierra Cosworth RS 500 '87", name: "K. Niedzwiedz", first: "Klaus", last: "Niedzwiedz", nat: "DEU", team: "Ford Motorsport Eggenberger" },
       { no: 25, car: "Sierra Cosworth RS 500 '87", name: "F. Biela", first: "Frank", last: "Biela", nat: "DEU", team: "Ford-Grab Motorsport" },
@@ -164,7 +168,7 @@
       { no: 14, car: "155 2.5 V6 TI '93", name: "C. Danner", first: "Christian", last: "Danner", nat: "DEU", team: "Schubel Engineering" }
     ] },
 
-  { id: 'HIST-JGTC', tier: 'HIST', tagline: "Japan's GT heavyweights run nose to tail at Fuji and Suzuka. Hold your line and the grid belongs to you.", name: "JGTC 1999", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-JGTC', tier: 'HIST', short: "JGTC", tagline: "Japan's GT heavyweights run nose to tail at Fuji and Suzuka. Hold your line and the grid belongs to you.", name: "1999 All Japan Grand Touring Car Championship", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Suzuka Circuit", laps: 13, alt: [13, 26, 52] },
       { track: "Fuji Speedway - Full", laps: 27, alt: [27, 54, 109] },
@@ -175,6 +179,7 @@
       { track: "Kyoto - Yamagiwa+Miyabi", laps: 11, alt: [11, 22, 44] },
       { track: "Tokyo - East", laps: 10, alt: [10, 20, 41] }
     ],
+    classes: [{"name":"GT500","pp":700,"cars":["GT-R GT500 '99","Supra GT500 '97","NSX GT500 '00","F1 GTR - BMW '95"]},{"name":"GT300","pp":650,"cars":["FD3S RX-7","911 Carrera RS CS (993) '95","BMW M3 '97","MR2 GT-S '97","Viper GTS '02","FTO GP Version R '97","Countach 25th Anniversary '88","Impreza 22B-STi '98","Diablo GT '00","F355 Berlinetta '94","Silvia K's Type S (S14) '94","Celica GT-Four (ST205) '95","Sprinter Trueno 1600GT APEX (AE86) '83"]}],
     grid: [
       { no: 1, car: "GT-R GT500 '99", name: "E. Comas", first: "Érik", last: "Comas", nat: "FRA", team: "Pennzoil Nismo" },
       { no: 2, car: "GT-R GT500 '99", name: "M. Krumm", first: "Michael", last: "Krumm", nat: "DEU", team: "ARTA Nismo" },
@@ -198,7 +203,7 @@
       { no: 86, car: "Sprinter Trueno 1600GT APEX (AE86) '83", name: "M. Tanaka", first: "Minoru", last: "Tanaka", nat: "JPN", team: "KRAFT" }
     ] },
 
-  { id: 'HIST-NASCAR', tier: 'HIST', tagline: "Stock cars, big engines and bigger egos on the high banks. Take on the legends of the seventies on their own turf.", name: "NASCAR 1970s", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-NSCR', tier: 'HIST', short: "NASCAR", tagline: "Stock cars, big engines, and bigger egos on the high banks. Take on the legends of the seventies on their own turf.", name: "1971 NASCAR Winston Cup Series", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Northern Isle Speedway", laps: 110, alt: [110, 220, 445] },
       { track: "Daytona - Tri-Oval", laps: 50, alt: [50, 100, 200] },
@@ -209,30 +214,31 @@
       { track: "High Speed Ring", laps: 45, alt: [45, 90, 185] },
       { track: "Lake Louise - Tri-Oval", laps: 65, alt: [65, 130, 260] }
     ],
+    rules: { restriction: "Stock cars: no superchargers, weight reduction, or aero", pp: 580, tire: "RH", tireMax: false, conditions: "No superchargers, no weight reduction, no aero parts", detail: "Every car runs Racing Hard tires and holds to a 580 PP limit. Superchargers, weight reduction, and aero parts are not allowed. Not enforced by the app; this is a reminder." },
     grid: [
       { no: 40, car: "Superbird '70", name: "P. Hamilton", first: "Pete", last: "Hamilton", nat: "USA", team: "Petty Enterprises" },
       { no: 43, car: "Superbird '70", name: "R. Petty", first: "Richard", last: "Petty", nat: "USA", team: "Petty Enterprises" },
-      { no: 42, car: "Superbird '70", name: "S. Weathers", first: "Strip", last: "Weathers", nat: "USA", team: "Dinoco Racing" },
+      { no: 6, car: "Superbird '70", name: "B. Baker", first: "Buddy", last: "Baker", nat: "USA", team: "Owens Racing" },
       { no: 71, car: "Charger R/T 426 Hemi '68", name: "B. Isaac", first: "Bobby", last: "Isaac", nat: "USA", team: "Nord Krauskopf" },
-      { no: 51, car: "Charger R/T 426 Hemi '68", name: "D. Hudson", first: "Doc", last: "Hudson", nat: "USA", team: "Doc's Garage" },
+      { no: 30, car: "Charger R/T 426 Hemi '68", name: "D. Marcis", first: "Dave", last: "Marcis", nat: "USA", team: "Marcis Auto Racing" },
       { no: 99, car: "Challenger R/T '70", name: "R. Brickhouse", first: "Richard", last: "Brickhouse", nat: "USA", team: "Ray Nichels" },
-      { no: 22, car: "Super Bee '70", name: "B. Allison", first: "Bobby", last: "Allison", nat: "USA", team: "Mario Rossi" },
+      { no: 12, car: "Chevelle SS 454 '70", name: "B. Allison", first: "Bobby", last: "Allison", nat: "USA", team: "Howard & Egerton Racing" },
       { no: 8, car: "Super Bee '70", name: "B. Watson", first: "Bobby", last: "Watson", nat: "USA", team: "Ranier-Lundy Racing" },
       { no: 54, car: "Chevelle SS 454 '70", name: "L. Pond", first: "Lennie", last: "Pond", nat: "USA", team: "Ronnie Elder" },
       { no: 72, car: "Chevelle SS 454 '70", name: "B. Parsons", first: "Benny", last: "Parsons", nat: "USA", team: "L.G. DeWitt Racing" },
-      { no: 86, car: "Chevelle SS 454 '70", name: "C. Hicks", first: "Chick", last: "Hicks", nat: "USA", team: "Chick Hicks Racing" },
-      { no: 1, car: "Camaro Z28 '69", name: "D. Allison", first: "Donnie", last: "Allison", nat: "USA", team: "Hoss Ellington" },
+      { no: 39, car: "Chevelle SS 454 '70", name: "F. Hassler", first: "Friday", last: "Hassler", nat: "USA", team: "James Hanley" },
       { no: 55, car: "Camaro Z28 '69", name: "T. Lund", first: "Tiny", last: "Lund", nat: "USA", team: "Ronnie Hopkins" },
-      { no: 3, car: "Camaro Z28 '69", name: "C. Glotzbach", first: "Charlie", last: "Glotzbach", nat: "USA", team: "Howard & Egerton" },
       { no: 17, car: "Mustang Boss 429 '69", name: "D. Pearson", first: "David", last: "Pearson", nat: "USA", team: "Holman-Moody" },
       { no: 98, car: "Mustang Boss 429 '69", name: "L. Yarbrough", first: "LeeRoy", last: "Yarbrough", nat: "USA", team: "Junior Johnson" },
       { no: 11, car: "Mustang Mach 1 '71", name: "A. Foyt", first: "A. J.", last: "Foyt", nat: "USA", team: "Wood Brothers" },
-      { no: 95, car: "Mustang Mach 1 '71", name: "L. McQueen", first: "Lightning", last: "McQueen", nat: "USA", team: "Rust-eze Racing" },
+      { no: 21, car: "Mustang Mach 1 '71", name: "C. Yarborough", first: "Cale", last: "Yarborough", nat: "USA", team: "Wood Brothers" },
       { no: 36, car: "GTO 'The Judge' '69", name: "H. Bailey", first: "H. B.", last: "Bailey", nat: "USA", team: "H. B. Bailey" },
-      { no: 13, car: "GTO 'The Judge' '69", name: "R. Bobby", first: "Ricky", last: "Bobby", nat: "USA", team: "First or Last Racing" }
+      { no: 22, car: "Challenger R/T '70", name: "D. Brooks", first: "Dick", last: "Brooks", nat: "USA", team: "Crawford Racing" },
+      { no: 48, car: "GTO 'The Judge' '69", name: "J. Hylton", first: "James", last: "Hylton", nat: "USA", team: "Hylton Engineering" },
+      { no: 70, car: "GTO 'The Judge' '69", name: "J. McDuffie", first: "John", last: "McDuffie", nat: "USA", team: "McDuffie Racing" }
     ] },
 
-  { id: 'HIST-F1', tier: 'HIST', tagline: "The era of active suspension and traction control, with the biggest names in the sport on the grid. Rewrite the season the way it should have gone.", name: "Formula 1 1993", start: { of: 20 }, perCircuit: 1,
+  { id: 'HIST-F1', tier: 'HIST', short: "F1", tagline: "The era of active suspension and traction control, with the biggest names in the sport on the grid. Rewrite the season the way it should have gone.", name: "1993 Formula 1 World Championship", start: { of: 20 }, perCircuit: 1,
     races: [
       { track: "Watkins Glen - Long", laps: 14, alt: [14, 28, 57] },
       { track: "Interlagos", laps: 18, alt: [18, 36, 71] },
@@ -264,6 +270,7 @@
       "Lotus-Ford": { engine: "Ford HBD6 3.5 V8", nose: "B", swap: false },
       "Tyrrell-Yamaha": { engine: "Yamaha OX10A 3.5 V10", nose: "stock", swap: true }
     },
+    classes: [{"name":"Formula 1","pp":976,"cars":["F3500-A","F3500-B"]}],
     grid: [
       { no: 8, car: "F3500-A", name: "A. Senna", first: "Ayrton", last: "Senna", nat: "BRA", team: "McLaren-Ford" },
       { no: 7, car: "F3500-A", name: "M. Andretti", first: "Michael", last: "Andretti", nat: "USA", team: "McLaren-Ford" },
@@ -303,5 +310,28 @@
       any = true;
     });
     if(any){ c.lens = 4; c.defLen = 1; }
+  });
+
+  // The car tune a series requires, as the game's own screens list it, in the game's order (the pop-up's "Car setup"). Tires are not here: a series' tire is the one
+  // `rules.tire` every series carries. A restrictor or ECU at 100%, and gears left at default, are implied unless a series says so. Each gear is [ratio, top speed at that gear];
+  // a car with more gears simply lists more. Where the sheet pairs a value for the AI car and the player's car, the AI value is the one kept.
+  var PORSCHE_CUP = { bodyHeight: [88, 89], topSpeed: 'Default', gears: [[3.154, 112], [2.353, 150], [1.850, 191], [1.530, 231], [1.280, 276], [1.101, 321], [0.971, 373]], final: 3.438, pr: 93, weightReduction: 'Stage 1' };
+  var TIRES = { 'T1O-F3': 'RS', 'SUP-F2': 'RS', 'SUP-SF': 'RS', 'T3C-EU': 'RH', 'T3C-AP': 'RH', 'T3C-AM': 'RH', 'T1C-SUPERCUP': 'RH' };
+  var SF_SETUP = {
+    'T3C-EU': PORSCHE_CUP, 'T3C-AP': PORSCHE_CUP, 'T3C-AM': PORSCHE_CUP, 'T1C-SUPERCUP': PORSCHE_CUP,
+    'T4C-AM': { antiRollBar: [5, 5], naturalFrequency: [2.85, 2.90], gearsDefault: true, ballast: 112, ballastPos: 0 },
+    'T1O-F3': { aero: [1200, 1600], topSpeed: 350, gears: [[4.045, 77], [2.986, 105], [2.257, 139], [1.765, 178], [1.435, 219], [1.189, 283]], final: 3.817, ecu: 71, ballast: 58, ballastPos: 0, pr: 84, antiLag: 'Strong' },
+    'SUP-F2': { aero: [1260, 1680], topSpeed: 350, gears: [[3.415, 94], [2.503, 128], [1.909, 168], [1.515, 212], [1.234, 260], [1.036, 331]], final: 3.739, ecu: 99, ballast: 125, ballastPos: 0, antiLag: 'Strong' },
+    'SUP-SF': {}
+  };
+  D.licenses.championships.forEach(function(c){
+    if(!SF_SETUP[c.id]) return;
+    if(TIRES[c.id]) c.rules = Object.assign({}, c.rules, { tire: TIRES[c.id] });
+    if(Object.keys(SF_SETUP[c.id]).length) c.setup = SF_SETUP[c.id];
+  });
+  // Series that run their car as delivered (PP "stock", the same word a league uses), and the tire a series mandates where its sheet names one.
+  [ 'T4C-JP', 'T4C-EU' ].forEach(function(id){
+    var c = D.licenses.championships.filter(function(x){ return x.id === id; })[0];
+    if(c) c.rules = Object.assign({}, c.rules, { pp: 'stock' });
   });
 })(window.GT7Data);

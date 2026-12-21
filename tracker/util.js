@@ -12,6 +12,7 @@
  *   racesDone(season)     how many rounds are done
  *   raced(driver)         true when the driver has a result in any round
  *   fold(s)   a loose matching key: accents removed, lower case, letters and digits only ("Red Bull" and "red-bull" match)
+ *   hash(s)   a small seeded string hash (same text, same number), used for repeatable seeded picks in offers, flavor, license and carryover
  *   parseName(s)         a display string -> {first, initial, last} (each null when unknown): "Hideo Ueda", "H. Ueda", "J.L. Schlesser", "Ji-Min Yun", "Max de Vries", "Senna".
  *                        `initial` is the first initial; only when first is unknown it keeps every scanned initial ("J.L. Schlesser" -> "JL"), for display. The identity key (Core.driverKey) and `last` never carry the extra initials.
  *   driverName(d, mode)  the ONE way a driver is shown: 'short' = initials + last, derived from first when known (a hyphenated first gives one initial per part: "J.L. Schlesser", "J.M. Yun"; else "H. Ueda"),
@@ -31,6 +32,8 @@
   function money(n){ return (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('en-US') + ' Cr'; }
   function ord(n){ var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   function fold(s){ return String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  // A small seeded string hash: the same text always gives the same number, so seeded picks (offers, flavor, license teams) repeat.
+  function hash(str){ var h = 7; str = String(str); for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
   // Surname particles: a name that starts with one is all surname ("van Dijk"); after a first name they stay with the surname ("Max de Vries").
   var PARTICLE = /^(de|del|della|di|da|dos|das|do|du|van|von|der|den|ten|ter|le|la|el|al|bin|ibn|mac|st\.?)$/i;
   var NOBODY = { first: null, initial: null, last: null };
@@ -79,8 +82,15 @@
     if(!r.minutes) return '';
     return r.minutes >= 60 ? +(r.minutes / 60).toFixed(2) + ' h' : r.minutes + (long ? ' min' : 'm');
   }
+  // The short length for a one-line summary: 12L for laps, 3H or 45M for a timed race (no space, no time of day, no multiplier)
+  function lengthShort(r){
+    if(r.laps) return r.laps + 'L';
+    if(!r.minutes) return '';
+    return r.minutes >= 60 ? +(r.minutes / 60).toFixed(2) + 'H' : r.minutes + 'M';
+  }
   function lengthLabel(r){ return [lengthOf(r, true), [r.tod, r.x > 1 ? 'x' + r.x : ''].filter(Boolean).join(' ')].filter(Boolean).join(' \u00b7 '); }
-  function trackLabel(r){ var l = lengthLabel(r); return (r.track || '') + (l ? ' (' + l + ')' : ''); }
+  // The circuit with its length and time of day in brackets; extra (the Home box's forecast) goes inside the same brackets, after them.
+  function trackLabel(r, extra){ var l = [lengthLabel(r), extra].filter(Boolean).join(' \u00b7 '); return (r.track || '') + (l ? ' (' + l + ')' : ''); }
   function finished(position, points){ return position > 0 || points > 0; }
   function roundDone(s, r){ return (s.drivers || []).some(function(d){ return finished((d.positions || [])[r], (d.scores || [])[r]); }); }
   function doneRounds(s){ return (s.calendar || []).map(function(_, r){ return r; }).filter(function(r){ return roundDone(s, r); }); }
@@ -89,6 +99,6 @@
   function allRaced(s){ var cal = (s && s.calendar) || []; return cal.length > 0 && cal.every(function(_, r){ return roundDone(s, r); }); }
   function racesDone(s){ return doneRounds(s).length; }
   function raced(d){ return (d.scores || []).some(function(x, r){ return finished((d.positions || [])[r], x); }); }
-  return { finished: finished, roundDone: roundDone, doneRounds: doneRounds, allRaced: allRaced, racesDone: racesDone, raced: raced, lengthOf: lengthOf, lengthLabel: lengthLabel, trackLabel: trackLabel, esc: esc, pick: pick, money: money, ord: ord, fold: fold,
+  return { finished: finished, roundDone: roundDone, doneRounds: doneRounds, allRaced: allRaced, racesDone: racesDone, raced: raced, lengthOf: lengthOf, lengthLabel: lengthLabel, lengthShort: lengthShort, trackLabel: trackLabel, esc: esc, pick: pick, money: money, ord: ord, fold: fold, hash: hash,
     parseName: parseName, driverName: driverName, setName: setName, learnName: learnName, MAX_GRID: 20 };
 });

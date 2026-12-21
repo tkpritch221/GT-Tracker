@@ -30,7 +30,7 @@
     C02: ['cloudy and warm', '☁️', 0],
     C03: ['dark, heavy cloud', '☁️', 0],
     C04: ['cloudy and chilly', '☁️', 0],
-    C05: ['grey, overcast skies', '☁️', 0],
+    C05: ['gray, overcast skies', '☁️', 0],
     C06: ['thick, leaden cloud', '☁️', 0],
     R01: ['a light drizzle', '🌦️', 1],
     R02: ['warm rain under a clear sky', '🌦️', 1],
@@ -64,7 +64,7 @@
   // or null when there is no forecast.
   // `code` is what the player punches into the game's weather setting.
   function forecast(wx, track){
-    if(wx === 'Random') return { code: 'Random', text: mood(track), icons: '🎲', color: '#888', rain: 0 };
+    if(wx === 'Random') return { code: 'Random', text: mood(track), icons: '🎲', pairs: '🎲 Random', color: '#888', rain: 0 };
     var parts = String(wx || '').split(/\s*->\s*/), codes = [], mid = false, rain = 0, i;
     for(i = 0; i < parts.length; i++){
       if(parts[i] === '?') mid = true;
@@ -82,11 +82,12 @@
     return {
       code: codes.join(mid ? ' → ? → ' : ' → '), text: text, rain: rain,
       icons: codes.map(function(c){ return CODES[c][1]; }).join(' → '),
+      pairs: parts.map(function(p){ return p === '?' ? '?' : CODES[p][1] + ' ' + p; }).join(' → '),   // "⛅ S14 → ? → ☁️ C06": an icon beside each code
       color: rain ? RAIN_COLOR[rain] : codes[0].charAt(0) === 'S' ? '#f59e0b' : '#60a5fa'
     };
   }
 
-  var api = { forecast: forecast };
+  var api = { forecast: forecast, canRain: canRain };
   root.GT7Weather = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : this);

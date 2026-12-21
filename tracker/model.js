@@ -95,9 +95,10 @@
     return d;
   }
 
-  function dropRound(doc, r){
+  // keepMoney: a round dropped only to forget it (Condense), not undone: its purse stays on the ledger, linked to nothing
+  function dropRound(doc, r, keepMoney){
     doc.results = doc.results.filter(function(x){ return x.round_id !== r.id; });
-    doc.ledger = doc.ledger.filter(function(l){ return !(l.kind === 'race_payout' && l.round_id === r.id); });
+    if(!keepMoney) doc.ledger = doc.ledger.filter(function(l){ return !(l.kind === 'race_payout' && l.round_id === r.id); });
     doc.ledger.concat(doc.incidents, doc.reputation_events, doc.messages).forEach(function(x){ if(x.round_id === r.id) x.round_id = null; });
     doc.rounds = doc.rounds.filter(function(x){ return x !== r; });
   }
@@ -216,9 +217,9 @@
   }
 
   // Everything a season owns goes with it. Money, cars and licenses earned stay with the career and lose only their link to the season.
-  function dropSeason(doc, s){
+  function dropSeason(doc, s, keepMoney){
     var sid = s.id;
-    doc.rounds.filter(function(r){ return r.season_id === sid; }).forEach(function(r){ dropRound(doc, r); });
+    doc.rounds.filter(function(r){ return r.season_id === sid; }).forEach(function(r){ dropRound(doc, r, keepMoney); });
     doc.season_entries = doc.season_entries.filter(function(e){ return e.season_id !== sid; });
     doc.series = doc.series.filter(function(x){ return x.season_id !== sid; });
     ['messages', 'relationships', 'reputation_events', 'deals'].forEach(function(t){ doc[t] = doc[t].filter(function(x){ return x.season_id !== sid; }); });
@@ -425,6 +426,20 @@
       },
       // The season's id: stable when the season is renamed, so screen state keyed by it survives a rename (null when the label is unknown)
       idOf: function(label){ var at = locate(label); return at ? at.season.id : null; },
+      // The player moves from the seat they sit in to another seat of the same season: the seat they leave takes `leftName` back (the driver who
+      // had it), and the seat they take becomes the player's. A result belongs to its seat (the entry), so each seat keeps its points and finishes;
+      // the player inherits the seat they take and nobody gets two rows. Returns false when either seat cannot be found.
+      swapSeat: function(label, toSlot, leftName){
+        var ok = false;
+        edit(label, function(doc, s){
+          var v = viewOf(doc, s), me = doc.career.player_driver_id, from = v.entries.filter(function(e){ return e.driver_id === me; })[0], to = v.entries[toSlot];
+          if(!from || !to || from === to) return;
+          var used = {}; v.entries.forEach(function(e){ used[e.driver_id] = true; });
+          var back = driverNamed(doc, leftName, used, { real: true }), out = to.driver_id;
+          from.driver_id = back.id; to.driver_id = me; ok = out !== me;
+        });
+        return ok;
+      },
       // Where the player sits in a season's roster (the screens' index), found by the career's player driver; null when they have no seat.
       playerSlot: function(label){
         var at = locate(label), i = at ? viewOf(at.doc, at.season).entries.map(function(e){ return e.driver_id; }).indexOf(at.doc.career.player_driver_id) : -1;
@@ -470,13 +485,13 @@
         if(need(from).doc.seasons.some(function(x){ return x.label === to; })) throw new Error('a season called "' + to + '" already exists');
         edit(from, function(doc, s){ s.label = to; });
       },
-      // Removes the seasons; a career left with none is removed too.
-      remove: function(labels){
+      // Removes the seasons; a career left with none is removed too. keepMoney: the purses those seasons paid stay on the ledger (Condense).
+      remove: function(labels, keepMoney){
         var by = {};
         labels.forEach(function(l){ var at = need(l); (by[at.doc.career.id] = by[at.doc.career.id] || []).push(l); });
         Object.keys(by).forEach(function(id){
           var doc = store.load(id);
-          by[id].forEach(function(l){ dropSeason(doc, doc.seasons.filter(function(x){ return x.label === l; })[0]); });
+          by[id].forEach(function(l){ dropSeason(doc, doc.seasons.filter(function(x){ return x.label === l; })[0], keepMoney); });
           if(doc.seasons.length){ store.save(id, doc); } else { store.remove(id); }
         });
       },
@@ -552,7 +567,7 @@
         at.doc.messages.forEach(function(m){
           var se = find(at.doc.seasons, m.season_id);
           (m.archived ? out.archive : out.live).push({ id: m.id, sender: m.sender, subject: m.subject, body: m.body, time: m.time, type: m.type,
-            read: m.read, season: se ? se.label : null, act: copy(m.act) });
+            read: m.read, pinned: !!m.pinned, season: se ? se.label : null, act: copy(m.act) });
         });
         return out;
       },
@@ -564,7 +579,7 @@
             (lists[l[0]] || []).forEach(function(m){
               var se = m.season == null ? null : doc.seasons.filter(function(x){ return x.label === m.season; })[0], row = m.id && old[m.id] || S.make.message({ career_id: doc.career.id });
               Object.assign(row, { season_id: se ? se.id : null, sender: m.sender, subject: m.subject, body: m.body, time: m.time == null ? null : m.time,
-                type: m.type || null, read: !!m.read, archived: l[1], act: copy(m.act) || null });
+                type: m.type || null, read: !!m.read, pinned: !!m.pinned, archived: l[1], act: copy(m.act) || null });
               rows.push(row);
             });
           });
