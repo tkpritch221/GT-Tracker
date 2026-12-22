@@ -363,6 +363,8 @@
   .splash-enter:hover{background:#e8c46a;}
   #splash.first-run .splash-season-row,#splash.first-run .splash-hint{display:none}
   .splash-hint{font-size:11px;color:#38384a;margin-top:14px;letter-spacing:1px;}
+  .splash-unreadable{margin:22px auto 0;max-width:460px;padding:12px 14px;border:1px solid var(--amber);border-radius:6px;background:rgba(0,0,0,.45);font-size:12px;line-height:1.5;color:var(--text)}
+  .splash-unreadable button{margin:8px 8px 0 0}
   .splash-ver{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:10px;color:#38384a;letter-spacing:2px}
 
   .gtw-collapse>summary{list-style:none}.gtw-collapse>summary::-webkit-details-marker{display:none}.gtw-collapse>summary::before{content:'\25B8  ';color:var(--accent2)}.gtw-collapse[open]>summary::before{content:'\25BE  '}
@@ -383,6 +385,7 @@
     </div>
     <div style="margin-top:14px"><button id="splash-new" class="splash-enter" style="background:none;color:var(--accent2);border:1px solid var(--accent2)" onclick="splashNew(event)">Start a new career</button></div>
     <div class="splash-hint">or press any key</div>
+    <div id="splash-unreadable" class="splash-unreadable" style="display:none" onclick="event.stopPropagation()"></div>
   </div>
   <div class="splash-ver" id="splash-ver"></div>
 </div>
@@ -728,7 +731,7 @@
 <script src="tracker/paddock.js"></script>
 <script src="tracker/world.js"></script>
 <script>
-const APP_VERSION = 'v0.4';   // shown on the title screen; bump it with each build so a cached page is easy to spot
+const APP_VERSION = 'v0.5';   // shown on the title screen; bump it with each build so a cached page is easy to spot
 document.getElementById('splash-ver').textContent = APP_VERSION;
 let POINTS = GT7Data.points.slice();
 // The app's one data layer: every season and career row lives in the career documents, read and written through the Model.
@@ -3571,6 +3574,7 @@ function populateSplashSeasons(){
   const sel = document.getElementById('splash-season-sel'), first = !Model.careers().length;
   document.getElementById('splash').classList.toggle('first-run', first);
   document.getElementById('splash-new').textContent = first ? 'New career' : 'Start a new career';
+  showUnreadable();
   if(!sel) return;
   sel.innerHTML = '';
   Model.careers().forEach(function(c){
@@ -3580,6 +3584,42 @@ function populateSplashSeasons(){
     if(c.id === Model.activeId()) o.selected = true;
     sel.appendChild(o);
   });
+}
+
+// A saved career the app cannot read is left out of the list, never deleted on its own. The title screen says so, and offers a copy of its raw text to keep,
+// then removal of that one career only (nothing else the browser holds for this page is touched).
+function showUnreadable(){
+  const box = document.getElementById('splash-unreadable');
+  if(!box) return;
+  let bad = [];
+  try{ bad = Model.store.unreadable(); }catch(e){ console.warn(e); }
+  box.style.display = bad.length ? '' : 'none';
+  if(!bad.length){ box.innerHTML = ''; return; }
+  box.innerHTML = '<b>' + (bad.length === 1 ? 'One saved career' : bad.length + ' saved careers') + ' could not be read</b> and ' + (bad.length === 1 ? 'is' : 'are') + ' left out of the list. ' +
+    'Nothing has been deleted. You can keep a copy of the damaged data, then remove it.' +
+    '<div><button class="btn-ghost" onclick="keepUnreadable()">Save a copy</button><button class="btn-ghost" id="splash-unreadable-rm" onclick="removeUnreadable()">Remove it</button></div>';
+}
+function keepUnreadable(){
+  const bad = Model.store.unreadable();
+  if(!bad.length) return;
+  const text = bad.map(u => '=== ' + u.id + ' ===\n' + Model.store.rawOf(u.id)).join('\n\n');
+  const a = document.createElement('a'), d = new Date();
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = 'gt_tracker_unreadable_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+// Two clicks, as the career delete does: the first asks on the button itself, the second removes.
+function removeUnreadable(){
+  const btn = document.getElementById('splash-unreadable-rm');
+  if(!btn) return;
+  if(btn.dataset.pending !== 'true'){
+    btn.dataset.pending = 'true'; btn.textContent = 'Click again to remove'; btn.style.color = 'var(--red)';
+    setTimeout(function(){ if(btn.isConnected && btn.dataset.pending === 'true'){ btn.dataset.pending = ''; btn.textContent = 'Remove it'; btn.style.color = ''; } }, 4000);
+    return;
+  }
+  try{ Model.store.unreadable().forEach(u => Model.store.discard(u.id)); }catch(e){ showToast('Could not remove it: ' + (e && e.message || e), 'var(--red)'); return; }
+  location.reload();
 }
 
 function dismissSplash(){

@@ -1809,7 +1809,7 @@
       (S.clipTool() && root.GT7Clip ? '<button class="btn-ghost" onclick="GT7Clip.toggle()" title="Saves a video clip of the shared window to Downloads">' + (GT7Clip.isRecording() ? 'Stop recording (' + GT7Clip.seconds() + 's)' : 'Record clip') + '</button>' : '') +
       scanBtn('btn-ghost') +
       '<span class="gtw-status">' + esc(state.status) + '</span></div>' +
-      '<div class="gtw-hint">Share the PS Remote Play window when Chrome asks.</div>' +
+      '<div class="gtw-hint">Share the PS Remote Play window when asked.</div>' +
       '<div class="gtw-diag">' + diagText() + '</div><div class="gtw-lv">' + liveHtml() + '</div>' +
       '</div>' +
       (!state.staged ? '' : '<div class="card gtw-card"><div class="gtw-dim">A scan is waiting. Check it and confirm on the Standings tab.</div></div>') + reviewHtml() + doneHtml() +
@@ -1840,7 +1840,7 @@
   async function toggle(){
     var w = ensureWatcher();
     if(state.running){ w.stop(); state.running = false; render(); syncWatchBtns(); return; }
-    try{ await w.start(); state.running = true; }catch(e){ state.status = 'Could not start: ' + (e && e.message || e); }
+    try{ await w.start(); state.running = true; }catch(e){ state.status = e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'No window was shared. Press Start watching and pick the PS Remote Play window.' : 'Could not start watching. Press Start watching to try again.'; }
     render(); renderHome(); syncWatchBtns();
   }
 

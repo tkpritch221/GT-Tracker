@@ -6,7 +6,7 @@
  * Requires: the GT Tracker launcher serving this page (its screen reader answers /ocr on the same port), scrape-core.js.
  *
  *   var w = GT7Watch.create({ onStatus, onFrame, onResult, onDiag });
- *   await w.start();            // opens Chrome's window picker (one click)
+ *   await w.start();            // opens the browser's window picker (one click)
  *   w.stop();
  *
  * cfg.carNames (optional) is the list of car names the game can show; the Race Settings list's car lines are matched to it.

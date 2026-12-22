@@ -5,7 +5,7 @@
  *   encode(doc, known)   -> { text, known }   the stored text; known is what the last encode or decode of this career returned (or null). A piece whose
  *                                              plain text is the same as in known is not packed again, which is what makes a save of one new round cheap:
  *                                              the tables are append-mostly, so only the last chunk of each changed.
- *   decode(text)         -> { doc, known }     the document, and the pieces for the next encode
+ *   decode(text)         -> { doc, known }     the document, and the pieces for the next encode. A career stored as plain JSON by an earlier version is read too.
  * Lossless: decode(encode(doc)) is the same document, and a stored text from one app version is read by the next as long as this format is.
  * Plain <script> (window.GT7Pieces) or require()d by node tests. No DOM, no storage.
  */
@@ -50,8 +50,17 @@
     return { text: out.join(''), known: next };
   }
 
+  // An older stored career is the document as plain JSON. It comes back with no known pieces, so its first save packs every piece once.
+  function readPlain(text){
+    var doc;
+    try{ doc = JSON.parse(text); }catch(e){ throw new Error('The stored career is damaged.'); }
+    if(!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('This is not a stored career.');
+    return { doc: doc, known: {} };
+  }
+
   function decode(text){
     var doc = {}, known = {}, tables = {}, order = null, at, m, idLen, packedLen, id, packed, plain, rest, k;
+    if(typeof text === 'string' && text.charAt(0) === '{') return readPlain(text);   // a career stored before packing existed (v0.3 and earlier): plain JSON, read as it is and packed at its next save
     if(typeof text !== 'string' || text.indexOf(HEAD) !== 0) throw new Error('This is not a stored career.');
     at = HEAD.length;
     while(at < text.length){

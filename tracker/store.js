@@ -32,14 +32,16 @@
       data: data,
       get: function(k){ return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
       set: function(k, v){ data[k] = String(v); },
-      remove: function(k){ delete data[k]; }
+      remove: function(k){ delete data[k]; },
+      keys: function(){ return Object.keys(data); }
     };
   }
   function localBackend(storage){
     return {
       get: function(k){ return storage.getItem(k); },
       set: function(k, v){ storage.setItem(k, v); },
-      remove: function(k){ storage.removeItem(k); }
+      remove: function(k){ storage.removeItem(k); },
+      keys: function(){ var out = [], i; for(i = 0; i < storage.length; i++) out.push(storage.key(i)); return out; }
     };
   }
 
@@ -80,9 +82,31 @@
     function readIndex(){
       var raw = backend.get(INDEX_KEY), idx;
       if(raw === null) return { schema_version: Schema.VERSION, current_id: null, careers: [] };
-      idx = JSON.parse(raw);
+      try{ idx = JSON.parse(raw); }catch(e){ idx = null; }
+      if(!idx || !Array.isArray(idx.careers)) return rebuiltIndex();   // a damaged index is never fatal: the list is rebuilt from the careers that can still be read
       refuseNewer(idx.schema_version, 'the index');
       return idx;
+    }
+    // The index rebuilt from the stored careers that read cleanly (a newer-version career is left out of the list too, and stays stored untouched).
+    function rebuiltIndex(){
+      var careers = [], k, id, doc;
+      for(k = 0; k < backend.keys().length; k++){
+        if(backend.keys()[k].indexOf(CAREER_PREFIX) !== 0) continue;
+        id = backend.keys()[k].slice(CAREER_PREFIX.length);
+        try{ doc = Pieces.decode(backend.get(backend.keys()[k])).doc; }catch(e){ continue; }
+        if(doc && doc.career && doc.career.id === id) careers.push({ id: id, name: doc.career.name, last_played_at: doc.career.last_played_at });
+      }
+      return { schema_version: Schema.VERSION, current_id: careers.length ? careers[0].id : null, careers: careers };
+    }
+    // Careers that are stored but cannot be read (damaged text), each { id, name, bytes }. They are skipped everywhere else and never deleted by the app on its own.
+    function unreadable(){
+      var out = [], keys = backend.keys(), k, id, raw;
+      for(k = 0; k < keys.length; k++){
+        if(keys[k].indexOf(CAREER_PREFIX) !== 0) continue;
+        id = keys[k].slice(CAREER_PREFIX.length); raw = backend.get(keys[k]);
+        try{ Pieces.decode(raw); }catch(e){ out.push({ id: id, bytes: (keys[k].length + String(raw).length) * 2 }); }
+      }
+      return out;
     }
     function indexWith(idx, docs){
       var careers = idx.careers.slice();
@@ -128,6 +152,16 @@
     }
     var store = {
       index: function(){ return readIndex().careers; },
+      unreadable: unreadable,
+      // Removes one stored career that cannot be read, and its entry in the list. Refuses a career that reads fine, so it can never delete a good one.
+      discard: function(id){
+        var idx = readIndex(), left = idx.careers.filter(function(c){ return c.id !== id; });
+        if(unreadable().every(function(u){ return u.id !== id; })) throw fail('Invalid', 'career ' + id + ' is readable, so it is not discarded', { problems: [] });
+        commit([[INDEX_KEY, JSON.stringify({ schema_version: Schema.VERSION, current_id: idx.current_id === id ? (left.length ? left[0].id : null) : idx.current_id, careers: left })], [key(id), null]]);
+        delete known[id]; delete stamp[id];
+      },
+      // The raw stored text of an unreadable career, for a copy the player can keep before removing it.
+      rawOf: function(id){ return backend.get(key(id)); },
       current: function(){ return readIndex().current_id; },
       setCurrent: function(id){
         var idx = readIndex();

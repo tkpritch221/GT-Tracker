@@ -353,11 +353,16 @@
 
     // A shared, read-only parsed copy of a stored document, re-parsed only when its text changed. Callers must not modify it.
     function docs(){
-      return store.index().map(function(c){
-        var raw = store.raw(c.id);
-        if(!views[c.id] || views[c.id].raw !== raw) views[c.id] = { raw: raw, doc: store.load(c.id) };
-        return views[c.id].doc;
+      var out = [];
+      store.index().forEach(function(c){
+        var raw;
+        try{
+          raw = store.raw(c.id);
+          if(!views[c.id] || views[c.id].raw !== raw) views[c.id] = { raw: raw, doc: store.load(c.id) };
+          out.push(views[c.id].doc);
+        }catch(e){ if(e && (e.name === 'Unsupported' || e.name === 'NotFound')) throw e; delete views[c.id]; }   // a career that cannot be read is left out, not fatal; it stays stored (see store.unreadable)
       });
+      return out;
     }
     // A season label is unique only within its career, so every label lookup addresses the active career.
     function activeDoc(){
