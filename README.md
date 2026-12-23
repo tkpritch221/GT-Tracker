@@ -6,7 +6,7 @@ A championship tracker for Gran Turismo 7 Custom Races, built around the [Spirit
 
 **Mac** (macOS 12 or later):
 
-1. Go to the [Releases page](../../releases/latest) and download **GT-Tracker-mac.zip** under Assets.
+1. Go to the [Releases page](../../releases) and download **GT-Tracker-mac.zip** under Assets of the newest version at the top.
 2. Double-click the zip to unzip it, then drag **GT Tracker** into your **Applications** folder.
 3. Right-click **GT Tracker**, choose **Open**, then **Open** again. macOS asks this once because the app is not from the App Store. After that, double-click it as normal.
 
@@ -14,7 +14,7 @@ Your browser opens with the app. The whole app is inside that one file, so there
 
 **Windows:**
 
-1. Go to the [Releases page](../../releases/latest) and download **GT-Tracker-windows.zip** under Assets.
+1. Go to the [Releases page](../../releases) and download **GT-Tracker-windows.zip** under Assets of the newest version at the top.
 2. Right-click the zip, choose **Extract All**, and open the folder it makes.
 3. Double-click **GT Tracker.bat**. A black window stays open while the app runs; close it to stop. Windows may warn about an unrecognized app the first time (choose **More info**, then **Run anyway**).
 
