@@ -712,7 +712,8 @@
 <script src="tracker/model.js"></script>
 <script src="tracker/icons.js"></script>
 <script src="tracker/watch.js"></script>
-<script src="tracker/clip.js"></script>
+<script>/* Developer mode: a dev-*.js file left in tracker/ (see reference/active/dev-tools) is loaded if it is there. The published app has none, and a missing file is not an error. */
+if(typeof fetch === 'function') fetch('tracker/dev-clip.js', { method: 'HEAD' }).then(function(r){ if(!r.ok) return; var s = document.createElement('script'); s.src = 'tracker/dev-clip.js'; s.onload = function(){ if(window.GT7Clip && window.GT7Bridge){ GT7Clip.onChange(GT7Bridge.render); GT7Bridge.render(); } }; document.head.appendChild(s); }).catch(function(){});</script>
 <script src="tracker/gt-data.js"></script>
 <script src="tracker/historic-data.js"></script>
 <script src="tracker/weather.js"></script>
@@ -731,7 +732,7 @@
 <script src="tracker/paddock.js"></script>
 <script src="tracker/world.js"></script>
 <script>
-const APP_VERSION = 'v0.5';   // shown on the title screen; bump it with each build so a cached page is easy to spot
+const APP_VERSION = 'v0.6';   // shown on the title screen; bump it with each build so a cached page is easy to spot
 document.getElementById('splash-ver').textContent = APP_VERSION;
 let POINTS = GT7Data.points.slice();
 // The app's one data layer: every season and career row lives in the career documents, read and written through the Model.
@@ -1629,7 +1630,7 @@ function getStartGrid(r){
   // (last finish), the series standings, the car in the garage (PP) and rating, then luck:
   // noise scaled by rating, pole fatigue, a pole lottery, a wildcard backmarker, an off day.
   if(window.GT7Bridge && GT7Bridge.isSolo()){
-    const _qr = _seedRand(curSeason + '_q' + r + (reverseGrid ? 'r' : '') + '_' + drivers.length);   // seeded: a repaint or a capture does not redraw the order
+    const _qr = _seedRand(curSeason + '_q' + r + '_' + drivers.length);   // seeded: a repaint or a capture does not redraw the order, and Reverse grid turns the very same order round
     const N0 = drivers.length;
     const CR = window.GT7Career && GT7Career.active() ? GT7Career : null;
     let last0 = -1;
@@ -1940,12 +1941,8 @@ function _renderScorePanelInner(r){
   const _scraped = (window.GT7Bridge && GT7Bridge.scrapedFor) ? GT7Bridge.scrapedFor(r) : null;
   const w=getRoundWeather(r), wl=weatherLabel(r,w);
   const _sg=getStartGrid(r), grid=_sg.grid, playerStart=_sg.playerStart;
-  // getStartGrid() reads this same key internally to decide whether to
-  // reverse, but that's a separate function scope — the checkbox markup
-  // below needs its own read of the same value to reflect the current state.
+  // getStartGrid() reads this same key internally to decide whether to reverse; the briefing card's radios below need their own read to show it.
   const reverseGrid = roundField(r, 'reverse_grid');
-  // Same story for team orders — its own local read, same reason.
-  const teamOrders = roundField(r, 'team_orders');
 
   // ── Pre-race briefing gate ──────────────────────────────────────────────
   // Show a briefing card until the player hits Start. Skipped if round is
@@ -1978,6 +1975,10 @@ function _renderScorePanelInner(r){
           </div>
         </div>
         <div class="blurb" style="margin-top:10px;font-size:13px;color:var(--muted);line-height:1.5">${conditionsBlurb(r, w)}</div>
+        <div style="display:flex;gap:16px;align-items:center;padding:10px 0 2px;font-size:12px;color:var(--muted)" title="The starting order is set when you press Start. Pick Reverse grid for a race that starts in reverse qualifying order.">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="qualifying_${r}" ${!reverseGrid ? 'checked' : ''} onchange="toggleReverseGrid(${r}, false)"> Normal qualifying</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="qualifying_${r}" ${reverseGrid ? 'checked' : ''} onchange="toggleReverseGrid(${r}, true)"> Reverse grid</label>
+        </div>
         ${_goalLabel ? `<div style="margin-top:12px;padding:10px 14px;background:rgba(201,168,76,.08);border-radius:6px;border-left:3px solid var(--accent2)">
           <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Goal this round</div>
           <div style="font-size:14px;font-weight:700;color:var(--accent2)">${_goalLabel}</div>
@@ -2021,21 +2022,7 @@ function _renderScorePanelInner(r){
         ${_reportShow ? `<button class="btn${_reportReady ? ' btn-mail-pulse' : ''}" id="reportbtn_${r}" ${_reportReady ? '' : 'disabled'} onclick="openReport(${r}, ${_scraped ? 'true' : 'false'})" title="${_reportTitle2}" style="${_reportReady ? 'background:var(--accent2);color:#000;' : 'opacity:.4;'}white-space:nowrap">📬 Race report</button>` : ''}
         <button class="btn" id="savebtn_${r}" title="Fills the finishing order with a simulated one for you to check; then it becomes Next race" onclick="saveOrSimulate(${r}, ${_scraped ? 'true' : 'false'})">${(roundDoneAlready || _scraped) ? 'Next race' : 'Simulate Results'}</button>
       </div>
-    </div>${roundDoneAlready ? '' : `
-    <div style="display:flex;gap:16px;align-items:center;padding:8px 0 4px;font-size:12px;color:var(--muted)">
-      <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
-        <input type="checkbox" ${!reverseGrid ? 'checked' : ''} onchange="toggleReverseGrid(${r}, false)">
-        Normal qualifying
-      </label>
-      <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
-        <input type="checkbox" ${reverseGrid ? 'checked' : ''} onchange="toggleReverseGrid(${r}, true)">
-        Reverse grid
-      </label>
-      <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin-left:8px;padding-left:8px;border-left:1px solid var(--border)" title="Whichever teammate leads the championship always gets the better qualifying slot on their own team">
-        <input type="checkbox" ${teamOrders ? 'checked' : ''} onchange="toggleTeamOrders(${r}, this.checked)">
-        Team orders
-      </label>
-    </div>`}`;
+    </div>`;
 
   html += roundDoneAlready
     ? raceSummaryHtml(r)
@@ -2059,7 +2046,7 @@ function _renderScorePanelInner(r){
       <span style="font-size:11px;font-weight:700;color:${posColor};text-align:right">P${d.displayPos}</span>
       <div><strong style="font-size:13px">${isPlayer?getPlayerDisplayName():d.name}${isPlayer?' <span class="player-tag">YOU</span>':''}</strong>${(window.GT7Career && GT7Career.active()) ? GT7Career.carCell(idx) : ''}${(window.GT7Bridge && GT7Bridge.isSolo()) ? '' : `<br><span class="team-badge ${teamClass(d.team)}" style="font-size:10px">${d.team}</span>`}</div>
       <input class="pos-input" type="number" min="0" max="20" placeholder="Finish" id="pos_${r}_${idx}" value="${savedPos>0?savedPos:''}" oninput="calcPts(${r},${idx})">
-      ${penaltyLabel}
+      <span>${penaltyLabel}</span>
       <span class="pts-display" id="pts_${r}_${idx}">${curPts>0?curPts+'pts':'—'}</span>
     </div>`;
   });
@@ -2476,16 +2463,6 @@ function lockWeather(r){
 // the next time either calls it, with no further wiring needed.
 function toggleReverseGrid(r, isReverse){
   setRoundField(r, 'reverse_grid', isReverse);
-  delete gridRolls[curSeason + '_' + r];
-  delete gridRolls[curSeason + '_' + r + '_rev'];
-  renderRaces();
-}
-// Team orders: independent of normal/reverse, so it just needs its own
-// flag and its own cache clear — same pattern as toggleReverseGrid, and
-// for the same reason (the in-memory cache doesn't know the flag changed
-// unless something tells it to).
-function toggleTeamOrders(r, isOn){
-  setRoundField(r, 'team_orders', isOn);
   delete gridRolls[curSeason + '_' + r];
   delete gridRolls[curSeason + '_' + r + '_rev'];
   renderRaces();

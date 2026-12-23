@@ -29,7 +29,7 @@ $mime = @{
 }
 
 $appDir = Find-AppDir
-if (-not $appDir) { Show-Message "GT Tracker's files were not found. Keep this launcher inside the GT Tracker folder, next to index.html or up to three folders below it."; exit 1 }
+if (-not $appDir) { Show-Message "This copy of GT Tracker is incomplete. Download it again from the Releases page."; exit 1 }
 $appDir = [System.IO.Path]::GetFullPath($appDir).TrimEnd('\')
 
 $listener = New-Object System.Net.HttpListener

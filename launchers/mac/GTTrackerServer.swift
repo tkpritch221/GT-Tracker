@@ -8,15 +8,11 @@ import Network
 import Vision
 
 let port: UInt16 = CommandLine.arguments.count > 2 ? UInt16(CommandLine.arguments[2]) ?? 8765 : 8765
-// The app folder is the first one, starting beside this launcher and walking up, that holds index.html,
-// so the launcher works wherever the folder is put and from any alias or shortcut to it.
+// The app folder: the one given on the command line (the Terminal way to run it on a folder of app files), else the copy carried inside this launcher
+// (Contents/Resources/app), so nothing has to sit beside it.
 func trackerDir() -> String? {
     if CommandLine.arguments.count > 1 { return CommandLine.arguments[1] }
-    var dir = (Bundle.main.bundlePath as NSString).deletingLastPathComponent
-    for _ in 0..<4 {
-        if FileManager.default.fileExists(atPath: dir + "/index.html") { return dir }
-        dir = (dir as NSString).deletingLastPathComponent
-    }
+    if let inside = Bundle.main.resourcePath.map({ $0 + "/app" }), FileManager.default.fileExists(atPath: inside + "/index.html") { return inside }
     return nil
 }
 
@@ -99,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func alert(_ m: String) { let a = NSAlert(); a.messageText = "GT Tracker"; a.informativeText = m; a.runModal(); NSApp.terminate(nil) }
     func applicationDidFinishLaunching(_ n: Notification) {
         installMenu()
-        guard let dir = trackerDir() else { return alert("GT Tracker's files were not found. Keep this launcher inside the GT Tracker folder, next to index.html or up to three folders below it.") }
+        guard let dir = trackerDir() else { return alert("This copy of GT Tracker is incomplete. Download it again from the Releases page.") }
         do {
             let s = try Server(root: dir); server = s
             s.start { DispatchQueue.main.async { self.alert("Port \(port) is already in use. Close the other GT Tracker or the older launcher's server, then try again.") } }

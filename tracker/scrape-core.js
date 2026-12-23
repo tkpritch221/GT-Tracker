@@ -140,9 +140,11 @@
   var NAME_SHAPE = /^[A-Z][A-Za-z]?\.\s?[A-Za-z'\- ]{2,}$|^[A-Z]\.[A-Z]\.\s?[A-Za-z]{2,}$|^[A-Z]\.[A-Z]\.[A-Z]\.\s?[A-Za-z]{2,}$/;
   var VENUE_RE = /raceway|circuit|speedway|motorway|autodrom|\bring\b|\bpark\b|seca|international|road course|mountain|\bhills?\b|\bvalley\b|sports land/i;
 
-  function findBoard(lines, W, H){
+  // `endY` (a fraction of the frame height, optional): where the table ends, the top of the purple fastest-lap bar when it
+  // is on screen. Nothing at or below it is a row, so a backmarker with "+1 Lap" instead of a time still counts as one.
+  function findBoard(lines, W, H, endY){
     var items = lines.map(function(l){ var b = lineBox(l); return { t: (l.text || '').trim(), b: b, cy: (b.y0 + b.y1) / 2 }; })
-      .filter(function(i){ return i.t; });
+      .filter(function(i){ return i.t && (endY == null || i.cy < endY * H); });
     var times = [];
     items.forEach(function(i){ var pt = timeIn(i.t); if(pt) times.push({ t: i.t, b: i.b, cy: i.cy, pt: pt }); });
 
@@ -168,7 +170,7 @@
 
     // text left of the times, on the lattice: names, then cars
     var left = items.filter(function(i){
-      return !timeIn(i.t) && /[A-Za-z]{2}/.test(i.t) && !/fastest\s*l[a-z]p/i.test(i.t) && i.b.x1 < timeX0 - W * 0.005 && onLattice(i.cy, 0.35) &&
+      return !timeIn(i.t) && /[A-Za-z]{2}/.test(i.t) && i.b.x1 < timeX0 - W * 0.005 && onLattice(i.cy, 0.35) &&
         kOf(i.cy) >= kmin - 2 && kOf(i.cy) <= kmax + 2;
     });
     var cols = clusterBy(left, function(i){ return i.b.x0; }, W * 0.02).filter(function(g){ return g.length >= 2; });
@@ -222,14 +224,13 @@
 
     var rect = { x0: Math.max(0, nameX - W * 0.08) / W, x1: Math.min(W, timeX1 + W * 0.02) / W,
                  y0: Math.max(0, phase + lo * pitch - pitch * 0.6) / H, y1: Math.min(H, phase + hi * pitch + pitch * 0.6) / H };
-    var venue = '', banner = false, fastest = false;
+    var venue = '';
     items.forEach(function(i){
       var inside = i.cy >= rect.y0 * H && i.cy <= rect.y1 * H && i.b.x0 >= rect.x0 * W && i.b.x1 <= rect.x1 * W;
-      if(/^\W*finish\W*$/i.test(i.t)) banner = true;
-      if(/fastest\s*l[a-z]p/i.test(i.t)) fastest = true;
       if(!inside && i.t.length >= 10 && VENUE_RE.test(i.t) && i.t.length > venue.length) venue = i.t.replace(/^[|\s]+/, '');
     });
-    return { rows: rows, holes: holes, rect: rect, pitch: pitch / H, venue: venue, finishScreen: fastest };
+    var slots = []; for(var q = lo; q <= hi; q++) if(byK[q]) slots.push((phase + q * pitch) / H);
+    return { rows: rows, holes: holes, rect: rect, pitch: pitch / H, venue: venue, slots: slots, nameX: nameX / W };
   }
   // Frames are the contiguous runs of slots; a missing slot ends a frame so the rows after it cannot
   // shift. Rows carry their slot (k).
@@ -244,25 +245,67 @@
   }
 
   // ── Change Grid Order screen ─────────────────────────────────────────────
-  // The grid builder lists every car as a row on a fixed pitch: a white rank badge, "(NAT) F. Lastname"
-  // and the car on the line below. It does not flip or scroll by itself, so it is the way the roster is
-  // read. The badges give the row slots; watch.js reads each slot's name line and car line on their own
-  // and this section turns those reads into rows. The player's row shows a flag icon instead of a
-  // "(NAT)" tag: it is the one row without a tag, which needs no colour or exact name to spot.
-  function findOrderTitle(lines, W, H){
-    for(var i = 0; i < lines.length; i++){
-      if(/change\s*grid\s*or?d[a-z]*/i.test(lines[i].text || '')){
-        var b = lineBox(lines[i]);
-        return { x0: b.x0 / W, x1: b.x1 / W, y0: b.y0 / H, y1: b.y1 / H };
+  // The grid builder lists every car as a row on a fixed pitch: a white rank badge, a driver name with the car
+  // on the line below, a flag, and the car's picture. It does not flip or scroll by itself, so it is the way the roster is
+  // read. Nothing here depends on a word: the list is found from its column of white badges, and everything else is
+  // laid out from that column. watch.js reads each slot's name line and car line on their own and this section turns those
+  // reads into rows. The player's row has no "(NAT)" tag: it is the one row that does not share the others' shape.
+  //
+  // `px`: RGBA pixels of a frame, w x h (a shrunk frame is fine). The badge column is the x where the most same-height white boxes
+  // sit on an even pitch (a height of 1.5-12% of the frame, at least 5 boxes a whole number of pitches apart).
+  // Returns { x, runs: [{ y0, y1 }] } as fractions of the frame, or null. The column is the badges' left edge, where the white is
+  // solid, so a dark digit does not break a run.
+  function findBadgeColumn(px, w, h){
+    var best = null;
+    for(var x = 0; x < w; x++){
+      var runs = [], s = -1;
+      for(var y = 0; y <= h; y++){
+        var o = (y * w + x) * 4, on = y < h && px[o] + px[o + 1] + px[o + 2] > 560;
+        if(on && s < 0) s = y;
+        if(!on && s >= 0){ if(s > 0 && y - s >= h * 0.015 && y - s <= h * 0.12) runs.push({ y0: s, y1: y }); s = -1; }   // a run that starts at the frame's top is a window title bar
       }
+      if(runs.length < 4) continue;
+      var mh = median(runs.map(function(r){ return r.y1 - r.y0; })), same = runs.filter(function(r){ return Math.abs(r.y1 - r.y0 - mh) <= mh * 0.15; });
+      if(same.length < 4) continue;
+      var ds = []; for(var i = 1; i < same.length; i++) ds.push(same[i].y0 - same[i - 1].y0);
+      var pitch = median(ds.filter(function(d){ return d <= Math.min.apply(null, ds) * 1.3; }));
+      // only boxes a whole number of pitches from a neighbour belong to the list: a white strip of badge height elsewhere (the window's
+      // title bar, a button) does not
+      same = same.filter(function(r, i){
+        return [same[i - 1], same[i + 1]].some(function(q){ if(!q) return false; var k = Math.abs(q.y0 - r.y0) / pitch; return Math.abs(k - Math.round(k)) < 0.12; });
+      });
+      var even = same.length - 1;
+      if(even < 4) continue;   // a list, not a few bright letters: at least 5 badges
+      if(!best || even > best.even || (even === best.even && same.length > best.n)) best = { x: x, even: even, n: same.length, runs: same };
     }
-    return null;
+    return best && { x: best.x / w, runs: best.runs.map(function(r){ return { y0: r.y0 / h, y1: r.y1 / h }; }) };
   }
-  // Where the list sits, as fractions of the frame, measured from the title: the badge column (read at
-  // its left edge, where the white box is solid), the name/car text column, and the list's height.
-  function orderLayout(t){
-    var cx = (t.x0 + t.x1) / 2;
-    return { badge: [cx - 0.2044, cx - 0.2006], text: [cx - 0.18, cx + 0.09], car: [cx - 0.2, cx + 0.09], y0: t.y1 + 0.012, y1: Math.min(0.84, t.y1 + 0.74) };
+  // The player's row is the one whose name is drawn in a colour (the game flashes it gold), not in the plain white of the rest. One pure function, used by every scan.
+  // `px`: RGBA of a frame, w x h. `boxes`: one name box per row, as fractions of the frame { x0, y0, x1, y1 }. Returns the index of the one row whose
+  // name text is clearly more colourful than the others, or -1 (nobody, or more than one). Measured per row from the brightest 4% of the box's pixels (the letters,
+  // whatever is behind them); a row's colour is its saturation, (max - min) / max. On the clips the others sit at 0.01-0.03 and the player at 0.25-0.57 through the
+  // whole flash, so the bar is a wide gap: the top row must be over 0.12 and over 4 times the next one.
+  function colourfulRow(px, w, h, boxes){
+    var sat = boxes.map(function(b){
+      var x0 = Math.max(0, Math.round(b.x0 * w)), x1 = Math.min(w, Math.round(b.x1 * w)), y0 = Math.max(0, Math.round(b.y0 * h)), y1 = Math.min(h, Math.round(b.y1 * h)), lum = [];
+      for(var y = y0; y < y1; y++) for(var x = x0; x < x1; x++){ var o = (y * w + x) * 4; lum.push([px[o] + px[o + 1] + px[o + 2], o]); }
+      if(!lum.length) return 0;
+      lum.sort(function(a, c){ return c[0] - a[0]; });
+      var n = Math.max(8, Math.round(lum.length * 0.04)), r = 0, g = 0, bl = 0; lum = lum.slice(0, n); n = lum.length;
+      lum.forEach(function(e){ r += px[e[1]]; g += px[e[1] + 1]; bl += px[e[1] + 2]; });
+      r /= n; g /= n; bl /= n; var mx = Math.max(r, g, bl);
+      return mx ? (mx - Math.min(r, g, bl)) / mx : 0;
+    });
+    var best = -1; sat.forEach(function(s, i){ if(best < 0 || s > sat[best]) best = i; });
+    if(best < 0 || sat[best] < 0.12) return -1;
+    for(var i = 0; i < sat.length; i++) if(i !== best && sat[i] * 4 > sat[best]) return -1;
+    return best;
+  }
+  // Where the rest of the list sits, as fractions of the frame, from the badge column `bx` (the badges' left edge) and `first`, the top of
+  // the first badge: the narrow badge strip read for runs, the name/car text column, the car line column, and the list's extent (a box of about
+  // 11.5 rows; the player scrolls the rest).
+  function orderLayout(bx, first){
+    return { badge: [bx + 0.0018, bx + 0.0056], text: [bx + 0.0262, bx + 0.2962], car: [bx + 0.0062, bx + 0.2962], y0: first - 0.004, y1: Math.min(0.84, first + 0.74) };
   }
   // `runs`: bright stretches ({y0, y1} in px) down the badge column; `top`/`bottom`: the list's extent.
   // Returns the row pitch and the top of every whole row inside the list: the pitch comes from the
@@ -285,7 +328,9 @@
     var ds = []; for(var i = 1; i < rows.length; i++) ds.push(rows[i].y0 - rows[i - 1].y0);
     var lo = Math.min.apply(null, ds), pitch = median(ds.filter(function(d){ return d <= lo * 1.3; }));
     var first = rows[0].y0, last = rows[rows.length - 1].y0;
-    var lo2 = top == null ? first : top, hi = bottom == null ? last + 1 : bottom - pitch;
+    // the lattice runs from the list's top to the last badge seen, and no further: past it is the panel's end (the Apply button, empty background),
+    // never a row. (A row whose badge was blurred in the middle of the list keeps its slot, because the lattice is laid on the pitch between badges.)
+    var lo2 = top == null ? first : top, hi = bottom == null ? last + 1 : Math.min(bottom - pitch, last + pitch * 0.5);
     var tops = [], t = first - Math.floor((first - lo2) / pitch) * pitch;
     for(; t <= hi; t += pitch) tops.push(t);
     return { pitch: pitch, tops: tops, badge: ml };
@@ -321,68 +366,32 @@
     if(m && (m.exact || m.score >= 0.7)) return m.name;
     return rawCar(line) || '';
   }
-  // One slot's name line and car line -> a read. `tagged`: the name line carried "(NAT) Name".
-  // `driverLike`: it reads as "F. Lastname" even with the tag lost, which the player's own name
-  // (chosen in the game) does not.
+  // One slot's name line and car line -> a read. `tagged`: the name line carried "(NAT) Name". Any text is a name: how a driver is written
+  // (a game name, a name the player typed) says nothing about who the player is.
   function parseOrderRow(nameText, carText, match){
-    var p = parseDriverText(nameText), tagged = !!(p.nat && p.key.length >= 4);
-    var driverLike = tagged || /(^|[^A-Za-z])[A-Z]{1,3}(\.\s?|\s)[A-Z][a-z]{2,}/.test(p.display);
-    var name = driverLike ? cleanOrderName(p.display) : '';
-    return { tagged: tagged, numbered: !!p.number, driverLike: driverLike, raw: String(nameText || ''), name: name, key: nameKey(name),
-      nat: tagged ? p.nat : '', car: orderCar(carText, match), label: p.display };
+    var p = parseDriverText(nameText), tagged = !!(p.nat && p.key.length >= 4), name = cleanOrderName(p.display);
+    return { tagged: tagged, raw: String(nameText || ''), name: name, key: nameKey(name), nat: tagged ? p.nat : '', car: orderCar(carText, match), label: p.display };
   }
-  // The pace car's row is titled like "Leaderboard:" (a trailing colon).
-  function isRabbitText(raw){ return /:\s*\W*$/.test(String(raw || '').trim()) || /^\W*\d{0,2}\W*leaderboard/i.test(String(raw || '')); }
-  // The slot reads of one screen -> rows carrying their slot `k`, which gridFrames splits into runs
-  // wherever a slot is left out. Every slot with a readable name is a row, so a blurred tag never opens
-  // a gap. Rows come in one shape, whichever way the user names drivers ("(NAT) F. Lastname" or
-  // "12 F. Lastname"); the player's flashing row is the one that does not share it. So: take the
-  // majority shape, and the player is the row that differs from it. Several differ (a misread tag among
-  // them) -> prefer the one that does not read as a driver's name at all, then the one resembling the
-  // configured name. The one slot that reads as nothing inside the list's bounds is the player too. When nothing differs
-  // (the player is scrolled out of view) nobody is picked.
-  // The pace car's row ("Leaderboard:") is set aside first and flagged.
-  function shapeOf(r){ return (r.tagged ? 'T' : '-') + (r.numbered ? 'N' : '-') + (r.driverLike ? 'D' : '-'); }
-  function assembleOrderRows(reads, me){
+  // The slot reads of one screen -> rows carrying their slot `k`, which gridFrames splits into runs wherever a slot is left out. Every slot with a
+  // readable name is a row, so a blurred tag never opens a gap. The pace car, when the player says the race has one, is grid slot 1 whatever it is called
+  // (see applyRabbit) and is set aside first. The player's row is the read the screen's colour test marked (`me`, see colourfulRow): the game draws
+  // it in a flashing colour, so it is found by how it looks and never by how its name reads. When no row was marked (the player is scrolled out
+  // of view, or a frame caught the flash too dim) nobody is picked, and the frames that did mark it settle it when they are merged.
+  function assembleOrderRows(reads, me, hasRabbit){
     var meKey = me ? driverKey(me) : '', cand = [], rabbits = {};
     reads.forEach(function(r, k){
-      if(!/[A-Za-z]{2}/.test(r.raw)) return;
-      if(!cand.length && !Object.keys(rabbits).length && isRabbitText(r.raw) && !r.tagged){ rabbits[k] = true; return; }   // the pace car is only ever the first slot
+      if(!/[A-Za-z0-9]/.test(r.raw) && !r.me) return;
+      if(hasRabbit && !cand.length && !Object.keys(rabbits).length){ rabbits[k] = true; return; }   // the pace car is only ever the first slot
       cand.push(k);
     });
-    var count = {}, top = '', topN = 0;
-    cand.forEach(function(k){ var sh = shapeOf(reads[k]); count[sh] = (count[sh] || 0) + 1; if(count[sh] > topN){ topN = count[sh]; top = sh; } });
-    var diff = topN * 2 > cand.length && cand.length >= 4 ? cand.filter(function(k){ return shapeOf(reads[k]) !== top; }) : [];
-    var simTo = function(k){ return meKey ? similarity(driverKey(reads[k].raw), meKey) : 0; };
-    var pk = -1;
-    // a lone odd row that reads as a clean driver name might just be a blurred tag, so it must also resemble
-    // the configured name; one that does not read as a name at all is the player outright
-    if(diff.length === 1) pk = (!reads[diff[0]].driverLike || !meKey || simTo(diff[0]) >= 0.5) ? diff[0] : -1;
-    else if(diff.length > 1){
-      var plain = diff.filter(function(k){ return !reads[k].driverLike; });
-      if(plain.length === 1) pk = plain[0];
-      else{
-        var best = diff.slice().sort(function(a, b){ return simTo(b) - simTo(a); })[0];
-        if(simTo(best) >= 0.5) pk = best;
-      }
-    }
-    // The list's bounds come from the badges (a real row always shows its grid number, a slot past the
-    // end of a short list shows none), else from the readable rows. The one real slot that read as
-    // nothing, at the top and bottom included, is the player.
-    var marked = []; reads.forEach(function(r, k){ if(r.seen) marked.push(k); });
-    var lo = marked.length ? marked[0] : cand[0], hi = marked.length ? marked[marked.length - 1] : cand[cand.length - 1];
-    if(pk < 0 && diff.length === 0){
-      var blank = reads.map(function(r, k){ return k; }).filter(function(k){ return k >= lo && k <= hi && cand.indexOf(k) < 0 && !rabbits[k]; });
-      if(blank.length === 1) pk = blank[0];
-    }
     var rows = [];
     reads.forEach(function(r, k){
       var num = r.num || null;
       if(rabbits[k]){
         rows.push({ raw: r.raw, name: (r.label || r.raw).replace(/[:\s]+$/, ''), key: nameKey(r.label || r.raw), nat: '', number: '', car: r.car, icon: r.icon, time: '', timeSec: null, isGap: null, posHint: null, isRabbit: true, k: k, num: num });
-      }else if(k === pk){
+      }else if(cand.indexOf(k) >= 0 && r.me){
         rows.push({ raw: r.raw, name: me || r.name, key: me ? meKey : r.key, nat: '', number: '', car: r.car, icon: r.icon, time: '', timeSec: null, isGap: null, posHint: null, isMe: true, k: k, num: num });
-      }else if(cand.indexOf(k) >= 0 && r.name && r.key.length >= 4){
+      }else if(cand.indexOf(k) >= 0 && r.name && r.key.length >= 2){
         rows.push({ raw: r.raw, name: r.name, key: r.key, nat: r.nat, number: '', car: r.car, icon: r.icon, time: '', timeSec: null, isGap: null, posHint: null, k: k, num: num });
       }
     });
@@ -472,9 +481,23 @@
     return toks.length >= 2 && /^[A-Za-z0-9].*[A-Za-z].*['‘’"`]\s?\d{2}$/.test(t) ? t.replace(/[‘’"`]/g, "'") : '';
   }
 
-  // The FINISH banner shows just before the Finish screen; the watcher scans faster after it.
-  function hasFinishBanner(lines){
-    return lines.some(function(l){ return /^\W*finish\W*$/i.test((l.text || '').trim()); });
+  // The post-race1 screen is the only one with a wide purple bar (the fastest lap) directly under the table, so it is found
+  // by colour alone, in any language. `px` is an RGBA array (a downscaled frame is plenty) of w x h; returns the bar as
+  // fractions of the frame { y0, y1, x0, x1 }, or null. A row counts when over a fifth of the frame width is purple,
+  // and the bar is the first run of such rows that is at least 2% of the frame tall.
+  function findPurpleBar(px, w, h){
+    var rows = [], run = null, best = null;
+    for(var y = 0; y < h; y++){
+      var n = 0, x0 = -1, x1 = -1;
+      for(var x = 0; x < w; x++){
+        var o = (y * w + x) * 4, r = px[o], g = px[o + 1], b = px[o + 2];
+        if(Math.min(r, b) - g > 6 && b >= r * 0.9){ n++; if(x0 < 0) x0 = x; x1 = x; }
+      }
+      if(n > w * 0.2){ if(!run) run = { y0: y, y1: y, x0: x0, x1: x1 }; else { run.y1 = y; run.x0 = Math.min(run.x0, x0); run.x1 = Math.max(run.x1, x1); } }
+      else if(run){ if(!best && run.y1 - run.y0 + 1 >= h * 0.02) best = run; run = null; }
+    }
+    if(run && !best && run.y1 - run.y0 + 1 >= h * 0.02) best = run;
+    return best && { y0: best.y0 / h, y1: (best.y1 + 1) / h, x0: best.x0 / w, x1: (best.x1 + 1) / w };
   }
 
   // Build a row for a hole from the text read out of its strip; rows stay in y order.
@@ -706,16 +729,11 @@
   }
 
   // ── Rabbit ───────────────────────────────────────────────────────────────
-  // mode: 'on' always drop P1, 'off' never, 'auto' drop P1 if it matches the
-  // remembered rabbit key (or contains "rabbit"/"pace car").
-  function applyRabbit(rows, mode, rabbitKey){
-    if(!rows.length) return { rows: rows, dropped: null };
-    var first = rows[0], drop = false;
-    if(mode === 'on' || (first.isRabbit && mode !== 'off')) drop = true;
-    else if(mode === 'auto'){
-      drop = first.isRabbit || /rabbit|pacecar|safetycar|leaderboard/.test(first.key) || (rabbitKey && similarity(first.key, rabbitKey) >= 0.8);
-    }
-    if(!drop) return { rows: rows, dropped: null };
+  // The player says whether the race has a pace car. When it does, grid slot 1 is it, whatever it is called: it is set aside and the rest move up one.
+  // mode: 'on' drops P1; anything else keeps every row. (An older saved 'auto' or 'off' reads as no pace car.)
+  function applyRabbit(rows, mode){
+    if(!rows.length || mode !== 'on') return { rows: rows, dropped: null };
+    var first = rows[0];
     var rest = rows.slice(1).map(function(r){ var c = Object.assign({}, r); c.pos = r.pos - 1; return c; });
     return { rows: rest, dropped: first };
   }
@@ -826,7 +844,7 @@
   }
 
   return {
-    findBoard: findBoard, findOrderTitle: findOrderTitle, orderLayout: orderLayout, slotOffset: slotOffset, findRowSlots: findRowSlots, parseOrderRow: parseOrderRow, assembleOrderRows: assembleOrderRows, carMatcher: carMatcher, hasFinishBanner: hasFinishBanner, rowFromText: rowFromText, parseDriverText: parseDriverText,
+    findBoard: findBoard, findBadgeColumn: findBadgeColumn, colourfulRow: colourfulRow, orderLayout: orderLayout, slotOffset: slotOffset, findRowSlots: findRowSlots, parseOrderRow: parseOrderRow, assembleOrderRows: assembleOrderRows, carMatcher: carMatcher, findPurpleBar: findPurpleBar, rowFromText: rowFromText, parseDriverText: parseDriverText,
     gridFrames: gridFrames,
     nameKey: nameKey, driverKey: driverKey, shortName: shortName, findDriver: findDriver, similarity: similarity, lev: lev, parseTime: parseTime, overlap: overlap, mergeCaptures: mergeCaptures,
     FrameMerger: FrameMerger, applyRabbit: applyRabbit, matchToRoster: matchToRoster,

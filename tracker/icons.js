@@ -6,10 +6,10 @@
  */
 (function(root){
   var OUT_W = 96, OUT_H = 42, seen = {}, failed = '';   // this scan's tally: the distinct grid rows whose icon was cropped (a scroll re-reads rows)
-  // Icon column and row, in px of the captured frame. The column sits at cx+0.115..cx+0.2075 of the width
-  // (cx = middle of the CHANGE GRID ORDER title, recovered from the badge edge); a row runs from its top to the next row's top.
+  // Icon column and row, in px of the captured frame. The column sits 0.3194..0.4119 of the width right of the badge strip's left edge
+  // (L.badge[0]); a row runs from its top to the next row's top.
   function box(L, slots, top, W){
-    var cx = L.badge[0] + 0.2044, x0 = Math.round((cx + 0.115) * W), x1 = Math.round((cx + 0.2075) * W);
+    var x0 = Math.round((L.badge[0] + 0.3194) * W), x1 = Math.round((L.badge[0] + 0.4119) * W);
     return { x: x0, y: Math.round(top + 3), w: x1 - x0, h: Math.round(slots.pitch - 6) };
   }
   // snap: canvas of the whole frame; geom: { L, slots } from the order screen; reads: one read per slot. Sets .icon on each read that has a car.

@@ -33,9 +33,9 @@
   var S = {
     me: function(){ var C = root.GT7Career; return (C && C.player().name) || ''; },
     nat: function(){ var C = root.GT7Career; return (C && C.player().nat) || ''; },
-    rabbitMode: function(){ return P.settings.get('rabbit_mode', 'auto'); },
+    rabbitMode: function(){ return P.settings.get('rabbit_mode', 'off') === 'on' ? 'on' : 'off'; },   // a yes/no now; an older saved 'auto' or 'off' both read as no pace car
     auto: function(){ return P.settings.get('autoapply', false) === true; },
-    clipTool: function(){ return P.settings.get('dev_clip', false) === true; },   // Record clip is a testing aid: hidden unless switched on
+    clipTool: function(){ return !!root.GT7Clip; },   // Record clip is a developer aid: it shows only while reference/active/dev-tools/dev-mode.sh has put dev-clip.js beside the app
     solo: function(){ return P.settings.get('solo', true) !== false; },
     // The Integrale look belongs to Integrale careers; free play shows the neutral page or the color theme the player picked.
     theme: function(){ var t = P.settings.get('theme', 'neutral'), C = root.GT7Career; return t === 'integrale' && !(C && C.integrale()) ? 'neutral' : t; }
@@ -401,8 +401,7 @@
       }
       var meKey = Core.driverKey(S.me());             // the gold player row is the one OCR garbles most
       if(meKey) merged.rows.forEach(function(r){ if(Core.similarity(r.key, meKey) >= 0.75){ r.name = S.me(); r.key = meKey; } });
-      var gab = Core.applyRabbit(merged.rows, S.rabbitMode(), P.settings.get('rabbit_key', ''));
-      if(gab.dropped) P.settings.set('rabbit_key', gab.dropped.key);
+      var gab = Core.applyRabbit(merged.rows, S.rabbitMode());
       // A scan of a grid that already has its cars is recorded as read, and a name nobody matches just joins. Only when joining would take the roster past
       // MAX_FIELD (your own drivers on a preset, say) does it wait: map a name to a roster driver, or replace the roster with the scan.
       if(!gm && overField(gab.rows)) gm = 'cars';
@@ -441,8 +440,7 @@
     }
     state.cap = merged;
     state.lastMeta = meta || {};
-    var ab = Core.applyRabbit(merged.rows, S.rabbitMode(), P.settings.get('rabbit_key', ''));
-    if(ab.dropped) P.settings.set('rabbit_key', ab.dropped.key);
+    var ab = Core.applyRabbit(merged.rows, S.rabbitMode());
     state.merged = merged; state.afterRabbit = ab;
     build();
     if(state.proposal && state.proposal.type === 'race') A().selectedRound = state.proposal.round;
@@ -641,6 +639,7 @@
       root.showToast('Roster confirmed: ' + n + ' drivers. Check your inbox before race 1.');
       root.showPage('career');
     }else{
+      renameSeats(rows);   // before the field check: a renamed seat is not a stranger
       if(overField(rows)){ root.showToast('This scan would take the roster past ' + MAX_FIELD + ' drivers. Map the extra names to roster drivers, or replace the roster with this scan.', 'var(--amber)'); return; }
       var missed = reconcileGrid(rows);
       C.acceptCars(rows); askWhichCopy(rows, null, function(){ C.acceptCars(rows); });
@@ -650,11 +649,10 @@
     render(); refreshApp();
   }
   // The scan becomes the roster: drivers it did not read leave this season (their garage and history stay with the career), the scan's names join.
-  // Only a full scan may do it, and a season with results asks first (the roster change clears the scores, see applyRoster).
+  // Whatever the scan holds becomes the field (a replacement is often under 20), and a season with results asks first (the roster change clears the scores, see applyRoster).
   function replaceRosterWithScan(){
     var st = state.staged, C = root.GT7Career; if(!st || st.type !== 'cars') return;
     var rows = stagedRows();
-    if(!fullScan(rows)){ root.showToast('Only a full scan can replace the roster. Scan the whole list again.', 'var(--amber)'); return; }
     if(U.doneRounds(season()).length && !root.confirm('Replace the roster with this scan? Drivers it did not read leave the season, and the results recorded so far are cleared.')) return;
     var n = applyRoster(rows, null, false);
     if(n === false) return;
@@ -694,19 +692,30 @@
   var MAX_FIELD = 20;
   // A cars scan row that no roster driver matches: the ones a misread, or a field of your own, would add.
   function strangers(rows){ var s = season(); return rows.filter(function(r){ return r.name && r.name.trim() && !r.isMe && Core.findDriver(s.drivers, r.name, 0.8) < 0; }); }
-  // A full scan: it read as many drivers as the roster holds (or the full 20), you among them, so it can stand for the whole field.
-  function fullScan(rows){
-    var named = rows.filter(function(r){ return r.name && r.name.trim(); }), s = season();
-    return hasMeRow(named) && named.length >= Math.min(MAX_FIELD, Math.max(2, s.drivers.length));
-  }
   // The roster the scan would leave: today's drivers plus the scan's strangers. Over MAX_FIELD, the scan cannot simply be added.
   function overField(rows){ return season().drivers.length + strangers(rows).length > MAX_FIELD; }
   // A stranger on the grid scan is the same person as a roster driver (a misread): the row takes the roster driver's name and keeps the car and picture read.
+  // The row also remembers the seat (`seat`), so a different name typed over it afterwards renames that seat when the grid is saved (see renameSeats).
   function mapStaged(i, idx){
     var st = state.staged, d = season().drivers[parseInt(idx, 10)]; if(!st || !d || idx === '') return;
     readStagedDom();
-    st.rows[i].raw = st.rows[i].raw || st.rows[i].name; st.rows[i].name = d.name;
+    st.rows[i].raw = st.rows[i].raw || st.rows[i].name; st.rows[i].name = d.name; st.rows[i].seat = d.name;
     P.ui.set('staged_grid', st); render();
+  }
+  // A row mapped to a seat and then typed over with another name: the seat is renamed (team, scores, results and history stay with it), and the row
+  // then reads as the seat. The same renaming a placeholder seat gets when the game names it (addDriver).
+  function renameSeats(rows){
+    var s = season(), C = root.GT7Career;
+    rows.forEach(function(r){
+      var typed = (r.name || '').trim(), seat = r.seat && s.drivers.filter(function(d){ return d.name === r.seat; })[0];
+      if(!seat || !typed || Core.driverKey(typed) === Core.driverKey(seat.name) || s.drivers.some(function(d){ return d !== seat && Core.driverKey(d.name) === Core.driverKey(typed); })) return;
+      var old = seat.name, tm = s.teams.filter(function(t){ return t.name === seat.team; })[0];
+      seat.name = typed;
+      if(seat.team === old){ seat.team = typed; if(tm) tm.name = typed; }
+      var col = colors(); if(col[old]){ col[typed] = col[old]; delete col[old]; setColors(col); }
+      if(C) C.renameDriver(old, typed);
+      ensureColors([seat.team]);
+    });
   }
   // A Race Settings scan only ever ADDS: a name nobody on the roster matches joins (a placeholder seat takes it), and everyone already on the
   // roster stays, with their results, garage and team, whether or not this scan saw them. A half-read scan therefore can't cost anyone their
@@ -833,16 +842,16 @@
     var p = state.proposal, mine = p && p.type === 'race' && p.round === r;
     var h = '<div class="card gtw-card" style="margin-bottom:12px"><div class="gtw-row"><b>Watcher</b> ' +
       '<button class="btn-ghost gtw-wtoggle" onclick="GT7Bridge.toggle()">' + (state.running ? 'Stop watching' : 'Start watching') + '</button> ' +
-      scanBtn('btn-ghost', null, 'Scan grid / post-race scan') + ' ' +
+      scanBtn('btn-ghost', null, 'Scan') + ' ' +
       '<span class="gtw-status">' + esc(state.status) + '</span></div>';
     var gs = root.GT7Career && root.GT7Career.gridScan ? root.GT7Career.gridScan() : null;
     if(state.staged && state.staged.type === 'cars') h += '<div class="gtw-dim" style="color:var(--amber)">The grid scan has something to check (a car or a driver was not matched). <a href="#" onclick="showPage(\'standings\'); return false">Review it on Standings</a>.</div>';
-    else if(gs && gs.of && gs.have < gs.of) h += '<div class="gtw-dim">The grid below is waiting on a scan. In the game open Race Settings, Select from Garage (Change Grid Order), press <b>Scan grid / post-race scan</b>, scroll the whole list, then <b>Done, review</b>.</div>';
+    else if(gs && gs.of && gs.have < gs.of) h += '<div class="gtw-dim">The grid below is waiting on a scan. In the game open your garage-selected grid in Race Settings, press <b>Scan</b>, scroll the whole list, then <b>Done, review</b>.</div>';
     if(mine){
       if(p.rabbit) h += '<div class="gtw-dim">Pace car ignored: ' + esc(p.rabbit.name) + '</div>';
       h += entrantsHtml(p) + '<div id="gtw-issues">' + issuesHtml(p.validation) + '</div>' +
         '<div class="gtw-dim">The finishing positions are filled in below. Fix any slot, then Next race. Wrong read? Press Scan again.</div>';
-    } else h += '<div class="gtw-dim">Results are read when you leave the Finish screen, and watching continues while you set the grid. If a result is missed or misread, press Scan, scroll the results screen, then Done, review.</div>';
+    } else h += '<div class="gtw-dim">Start watching, then start your race. The result table is picked up on its own when the race ends: scroll it so every driver shows, then leave the screen and the results appear here to review. Press <b>Scan</b> to manually (re)read a grid\'s finished order.</div>';
     return h + '</div>';
   }
 
@@ -915,7 +924,7 @@
     return h + '</tbody></table><datalist id="gtw-carlist">' + (root.GT7Data ? root.GT7Data.cars.map(function(c){ return '<option value="' + esc(c.name) + '">'; }).join('') : '') + '</datalist>' +
       (st.type === 'cars' && overField(st.rows) ? '<div class="gtw-warn">This scan has ' + strangers(st.rows).length + ' name' + (strangers(st.rows).length === 1 ? '' : 's') + ' that are not on the roster, and the roster would pass ' + MAX_FIELD + ' drivers. Map each to a roster driver, or replace the roster with this scan.</div>' : '') +
       '<div class="gtw-actions"><button class="btn" onclick="GT7Bridge.applyStaged()">' + (st.type === 'roster' ? 'Confirm the grid' : 'Save cars') + '</button> <button class="btn-ghost" onclick="GT7Bridge.addStaged()">Add a driver</button>' +
-      (st.type === 'cars' ? ' <button class="btn-ghost" ' + (fullScan(st.rows) ? '' : 'disabled title="Only a scan of the whole list can replace the roster"') + ' onclick="GT7Bridge.replaceRosterWithScan()">Replace the roster with this scan</button>' : '') + '</div></div>';
+      (st.type === 'cars' ? ' <button class="btn-ghost" onclick="GT7Bridge.replaceRosterWithScan()">Replace the roster with this scan</button>' : '') + '</div></div>';
   }
 
   function doneHtml(){
@@ -1026,8 +1035,9 @@
   // The Home banner: one row of tiles. The toggle picks league or license and themes the whole app; inbox, garage and funds
   // open a panel below; Go Race! sits at the far right in the same color.
   var TRACK = '#1c4587';
-  // The accent of the banner, tiles and race box: the category's color in an Integrale career, the theme's own accent in free play (no plan).
-  function trackColor(p){ var c = p && root.GT7Career.cat(p.eff); return !p ? 'var(--accent)' : c && c.tier ? tierCol(c.tier === 'license' ? licTier(p) : c.tier) : TRACK; }
+  // The accent of the banner, tiles and race box: the color of the category on screen (the lit toggle), so a finished season keeps its own color between seasons.
+  // A free-play career has no category and takes the theme's own accent. The plan's preferred next category never colors what is on screen.
+  function trackColor(p){ var c = p && root.GT7Career.cat(p.f.side); return !p ? 'var(--accent)' : c && c.tier ? tierCol(c.tier === 'license' ? licTier(p) : c.tier) : TRACK; }
   function tile(label, val, click, cls){
     return '<' + (click ? 'button' : 'div') + ' class="gtw-tile ' + (cls || '') + '"' + (click ? ' onclick="' + click + '"' : '') + '><b>' + val + '</b><span>' + label + '</span></' + (click ? 'button' : 'div') + '>';
   }
@@ -1042,9 +1052,9 @@
   // The category switch: League, License, Historic, with the next event of the one in view under it. Shared by the Home banner and the Races and
   // Standings box. The lit button is the category of the season on screen; every button is the same handler (pick) whatever the category's state.
   // In calendar mode the buttons only change what is in view; the line under them names the scheduled event and its date.
-  function catHtml(p, home, counts){
+  function catHtml(p, counts){
     var C = root.GT7Career, f = p.f, cats = C.categories().filter(function(c){ return c.shown; });
-    function btn(c){ return '<button class="' + (f.side === c.id ? 'btn' : 'btn-ghost') + '" onclick="GT7Bridge.pick(\'' + c.id + '\'' + (home ? ', true' : '') + ')">' + esc(c.state === 'none' ? c.idle : c.label) + '</button>'; }
+    function btn(c){ return '<button class="' + (f.side === c.id ? 'btn' : 'btn-ghost') + '" onclick="GT7Bridge.pick(\'' + c.id + '\')">' + esc(c.state === 'none' ? c.idle : c.label) + '</button>'; }
     var line = evLine(p.target, p.calendar ? root.GT7Career.nextDate() : '', counts);
     return '<div>' + cats.map(btn).join(' ') + '</div><span>' + line + '</span>';
   }
@@ -1095,7 +1105,7 @@
     var v = seasonView(), C = root.GT7Career, c = v && C.completed(), lab;
     if(!v) return '';
     lab = c ? (root.GT7Career.catOfKind(c.kind) || root.GT7Career.cat('league')).next : '';
-    return boxHtml(v, catHtml(v, true, true), (c ? '<button class="btn" onclick="GT7Bridge.startNext()">' + lab + '</button>' : '') + goButton(C.plan()), true, true);
+    return boxHtml(v, catHtml(v, true), (c ? '<button class="btn" onclick="GT7Bridge.startNext()">' + lab + '</button>' : '') + goButton(C.plan()), true, true);
   }
   // Races page header: that box plus the race-length and per-circuit pickers and the skip-ahead buttons. "Make final" belongs to free play only, where
   // Historic is entered from here too.
@@ -1104,7 +1114,7 @@
     var p = C.integrale() ? C.plan() : null, done = 0, h = '';
     for(var r = 0; r < s.calendar.length; r++) if(U.roundDone(s, r)) done++;
     var se = shown && C.seriesByCode(shown), v = seasonView();
-    h += boxHtml(v, v ? catHtml(v, false, true) : '<div><b>Free play</b></div><span>' + freeLine() + '</span>', (se ? C.optsHtml(se) : '') + simulateBtns() +
+    h += boxHtml(v, v ? catHtml(v, true) : '<div><b>Free play</b></div><span>' + freeLine() + '</span>', (se ? C.optsHtml(se) : '') + simulateBtns() +
       (p ? '' : ' <button class="btn-ghost" onclick="GT7Bridge.openSeriesDialog()">Start another series</button>') +
       (!p && nextRound(s) >= 0 && W().planned() > done + 1 ? ' <button class="btn-ghost" onclick="GT7Bridge.makeFinal()">Make the next race the final one</button>' : ''), true);
     h += '<div class="pill-row">' + codes.map(function(c){
@@ -1322,7 +1332,7 @@
     var db = {}; ((root.GT7Data && root.GT7Data.cars) || []).forEach(function(c){ db[c.name] = c; });
     var facts = [se.restriction].concat(C.factsOf(se)).filter(Boolean).map(esc).join(' \u00b7 ');
     var mine = []; try{ mine = C.garageCars(C.player().name) || []; }catch(e){ console.error('[rules] garage read failed', e); }
-    openDialog('gtw-rules', 'max-width:520px;width:92%;padding:22px;max-height:84vh;overflow:auto', '<div class="card-title">' + esc(se.name) + '</div>' +
+    openDialog('gtw-rules', 'max-width:760px;width:94%;padding:22px;max-height:84vh;overflow:auto', '<div class="card-title">' + esc(se.name) + '</div>' +
       '<div class="gtw-dim" style="margin-bottom:10px">' + facts + '</div>' +
       (se.detail ? '<p style="margin:0 0 10px;line-height:1.5">' + esc(se.detail) + '</p>' : '') + setupHtml(se) + benchmarksHtml(se) +
       fitListHtml(se, mine, db, { lend: !!(C.league() && C.league().license && !C.licenseCarLocked() && C.league().series[0].code === se.code), locked: !!(C.league() && C.league().license && C.licenseCarLocked() && C.league().series[0].code === se.code) }) +
@@ -1407,7 +1417,7 @@
   //   none     -> its start box opens.
   // state.pop holds the selected category's id; Home, Standings and Races render its box through catPanelHtml.
   function isCategory(id){ return !!(root.GT7Career && root.GT7Career.cat(id)); }
-  function pick(id, goHome){
+  function pick(id){
     var C = root.GT7Career, c = C && C.categories().filter(function(x){ return x.id === id; })[0]; if(!c) return;
     if(c.state === 'running'){   // calendar mode only views it: the schedule alone moves the next race
       if(C.plan().calendar){ if(c.season && c.season !== A().curSeason) root.changeSeason(c.season); } else { C.setPick(id); activate(); }
@@ -1415,7 +1425,6 @@
     }
     else { if(c.season && c.season !== A().curSeason) root.changeSeason(c.season); state.pop = id; state.licTier = ''; }
     render(); refreshApp();
-    if(goHome && c.state !== 'running') root.showPage('career');   // the Standings switch never starts a season itself: Home has the application and offers
   }
   // A completed season's result and final table, for any category.
   // The final-ranking box stays until the player closes it; closing is remembered for that season and never touches the result itself.
@@ -1608,7 +1617,7 @@
   }
 
   // Standings only reads the Race Settings list, so the watcher's results-screen waiting lines read as that list there.
-  function setupText(t){ return /^(Watching\.|Race finished\.)/.test(t) ? 'Watching. Open Change Grid Order in the game, then press Scan.' : t.replace(/^Results screen closed\./, 'Race Settings list closed.'); }
+  function setupText(t){ return /^(Watching\.|Race finished\.)/.test(t) ? 'Watching. Open your garage-selected grid in Race Settings in-game, then press Scan.' : t.replace(/^Results screen closed\./, 'Race Settings list closed.'); }
   // Standings: the watcher and grid chips, the watcher's status, and a scan waiting to be confirmed
   function renderSetup(){
     var el = $('gt-setup'); if(!el) return;
@@ -1779,7 +1788,7 @@
     if(cr) cr.innerHTML = S.solo() ? homeCore() : '';
     if(ib) ib.style.display = !S.solo() || state.pop === 'inbox' ? '' : 'none';   // solo Home shows the inbox only from its banner tile
     var C = root.GT7Career; applyTheme();
-    document.documentElement.style.setProperty('--track', !C || !C.integrale() ? trackColor(null) : C.active() ? trackColor(C.plan()) : TRACK);
+    document.documentElement.style.setProperty('--track', !C || !C.integrale() ? trackColor(null) : C.active() ? trackColor(seasonView()) : TRACK);   // the page wears the color of the lit toggle, as the box does
   }
 
   // Career: who you are and how this season is set up. Kept apart from the watcher's own options.
@@ -1794,12 +1803,10 @@
       '</div>' +
       '</div>';
   }
-  function settingsHtml(){
-    return '<div class="gtw-card card"><div class="card-title">Watch Settings</div>' +
-      '<div class="gtw-row"><label title="Pace car (rabbit): when a race has one, its row is ignored">Pace car <select onchange="GT7Bridge.setPref(\'rabbit_mode\', this.value)">' +
-      ['auto', 'on', 'off'].map(function(m){ return '<option value="' + m + '"' + (S.rabbitMode() === m ? ' selected' : '') + '>' + { auto: 'auto-detect', on: 'P1 is a pace car', off: 'no pace car' }[m] + '</option>'; }).join('') + '</select></label>' +
-      '<label><input type="checkbox" ' + (S.auto() ? 'checked' : '') + ' onchange="GT7Bridge.setPref(\'autoapply\', this.checked)"> Record automatically when nothing needs checking</label></div>' +
-      '</div>';
+  // The scan options, kept inside the Watch GT7 box: whether the race has a pace car (grid slot 1, left out of the field), and whether a clean read is recorded without asking.
+  function scanOptionsHtml(){
+    return '<div class="gtw-row"><label title="Tick this when the race has a pace car (rabbit). Grid slot 1 is then left out of the field, whatever it is called."><input type="checkbox" ' + (S.rabbitMode() === 'on' ? 'checked' : '') + ' onchange="GT7Bridge.setPref(\'rabbit_mode\', this.checked ? \'on\' : \'off\')"> This race has a pace car in grid slot 1</label>' +
+      '<label><input type="checkbox" ' + (S.auto() ? 'checked' : '') + ' onchange="GT7Bridge.setPref(\'autoapply\', this.checked)"> Record automatically when nothing needs checking</label></div>';
   }
   function render(){
     var host = $('gtw-root'); if(!host) return;
@@ -1810,22 +1817,23 @@
       scanBtn('btn-ghost') +
       '<span class="gtw-status">' + esc(state.status) + '</span></div>' +
       '<div class="gtw-hint">Share the PS Remote Play window when asked.</div>' +
+      scanOptionsHtml() +
       '<div class="gtw-diag">' + diagText() + '</div><div class="gtw-lv">' + liveHtml() + '</div>' +
       '</div>' +
       (!state.staged ? '' : '<div class="card gtw-card"><div class="gtw-dim">A scan is waiting. Check it and confirm on the Standings tab.</div></div>') + reviewHtml() + doneHtml() +
-      careerSettingsHtml() + (root.GT7Files ? root.GT7Files.settingsHtml() : '') + settingsHtml();
+      careerSettingsHtml() + (root.GT7Files ? root.GT7Files.settingsHtml() : '');
     host.innerHTML = h;
     renderSetup();
   }
 
   // ── Watcher control ──────────────────────────────────────────────────────
-  if(root.GT7Clip) GT7Clip.onChange(function(){ render(); });
+  if(root.GT7Clip) GT7Clip.onChange(function(){ render(); });   // not there in the published app; dev-mode.sh adds it, and index.html then redraws once it has loaded
 
   function ensureWatcher(){
     if(state.watcher) return state.watcher;
     state.watcher = root.GT7Watch.create({
       getMe: function(){ return S.me(); },
-      autoOrder: function(){ var C = root.GT7Career; return curMode() !== 'roster' && !(C && C.needsCars()); },
+      hasRabbit: function(){ return S.rabbitMode() === 'on'; },
       carNames: root.GT7Data ? root.GT7Data.cars.map(function(c){ return c.name; }) : null,
       carAliases: root.GT7Data ? root.GT7Data.carAliases : null,
       onStatus: function(t){ state.status = t; document.querySelectorAll('.gtw-status').forEach(function(el){ el.textContent = t; }); var gs = $('gt-setup'); if(gs) gs.querySelectorAll('.gtw-status').forEach(function(el){ el.textContent = setupText(t); }); },
@@ -1894,6 +1902,7 @@
     '.gtw-card{margin-bottom:14px}.gtw-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:8px 0}.gtw-row label{font-size:12px;color:var(--muted)}' +
     '.gtw-row input,.gtw-table input{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:2px;padding:4px 6px;font-size:12px}' +
     '.gtw-price{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:2px;padding:5px 10px;font-size:12px;font-family:var(--font);letter-spacing:.3px;width:104px}.gtw-price:focus{outline:none;border-color:var(--accent)}' +
+    '#gtw-rules li{white-space:nowrap}' +
     '.gtw-status{font-size:12px;color:var(--muted)}.gtw-hint,.gtw-dim{font-size:12px;color:var(--dim);margin:4px 0}' +
     '.gtw-live{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px}' +
     '.gtw-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}.gtw-table th{text-align:left;color:var(--muted);font-size:11px;padding:4px 6px}.gtw-table td{padding:3px 6px;border-top:1px solid var(--border)}' +
