@@ -22,8 +22,6 @@ Your browser opens with the app. The whole app is inside that one file, so there
 
 Your progress is saved in your browser on your computer, so it is still there the next time you open the app, and after an update. You can also export and import save files from within the app.
 
-If the Mac app will not open, you can start it from Terminal with `"/Applications/GT Tracker.app/Contents/MacOS/GTTracker"`, then open `localhost:8765` in your browser.
-
 ## Automatic grid scanning (Mac only for now)
 
 The app's Watcher feature reads the Gran Turismo 7 starting grid, leaderboards, garages, and finishing positions off your screen, so you don't have to type them in. It works through the PS Remote Play app on your Mac: open and connect Remote Play, point GT Tracker at its window, and it does the rest. **Remote Play needs a spare PlayStation account,** because it connects to your console as a second player watching you play. Everything is read on your own computer and nothing leaves it.
